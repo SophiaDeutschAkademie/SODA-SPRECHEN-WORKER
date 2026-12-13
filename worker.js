@@ -10,14 +10,20 @@
    - 포탈 로그인으로 계정 맞추기(2026-11-12): /login 요청에 포탈 로그인 확인값(sid, k)이 함께 왔는데 아이디·비밀번호가 맞지 않으면,
      그 포탈 학생 파일이 실제로 열리는지 확인한 뒤 그 학생의 말하기 계정을 만들거나(없을 때) 비밀번호를 방금 보낸 것으로 바꿉니다(다를 때).
      포탈에서 학생을 추가하거나 비밀번호를 새로 만들어도 말하기 계정을 따로 등록하지 않아도 됩니다. 자세한 규칙은 아래 portalAccount에 있습니다.
-   - 포탈 레벨 반영(2026-12-07): 포탈 로그인 확인값이 함께 온 로그인에서 포탈 레벨에 맞는 레벨 키를 계정에 더합니다(portalLevelSync). 더하기만 하고 빼지는 않습니다. */
+   - 포탈 레벨 반영(2026-12-07): 포탈 로그인 확인값이 함께 온 로그인에서 포탈 레벨에 맞는 레벨 키를 계정에 더합니다(portalLevelSync). 더하기만 하고 빼지는 않습니다.
+   - 실패한 연결의 횟수 돌려주기(2026-12-14): 음성 서버와 대화가 시작되기 전에 실패한 시도(noconn)는 REFUND_CAP과 따로 셉니다.
+     결과 없이 끝난 평가 연결은 평가 요청 횟수를 돌려줍니다. 실패 사유는 fail_log 표에 남습니다(아래 hRefund). */
 
 const EXAM_MAP = /*EXAM_MAP*/{"goethe-a2":{"access":"A2","teile":3},"goethe-a2-2":{"access":"A2","teile":3},"goethe-a2-3":{"access":"A2","teile":3},"goethe-a2-4":{"access":"A2","teile":3},"goethe-a2-5":{"access":"A2","teile":3},"goethe-a2-6":{"access":"A2","teile":3},"goethe-a2-7":{"access":"A2","teile":3},"goethe-a2-8":{"access":"A2","teile":3},"goethe-a2-9":{"access":"A2","teile":3},"goethe-a2-10":{"access":"A2","teile":3},"goethe-b1":{"access":"B1","teile":3},"goethe-b1-2":{"access":"B1","teile":3},"goethe-b1-3":{"access":"B1","teile":3},"goethe-b1-4":{"access":"B1","teile":3},"goethe-b1-5":{"access":"B1","teile":3},"goethe-b1-6":{"access":"B1","teile":3},"goethe-b1-7":{"access":"B1","teile":3},"goethe-b1-8":{"access":"B1","teile":3},"goethe-b1-9":{"access":"B1","teile":3},"goethe-b1-10":{"access":"B1","teile":3},"telc-b1":{"access":"telc-B1","teile":3},"telc-b1-2":{"access":"telc-B1","teile":3},"telc-b1-3":{"access":"telc-B1","teile":3},"telc-b1-4":{"access":"telc-B1","teile":3},"telc-b1-5":{"access":"telc-B1","teile":3},"telc-b1-6":{"access":"telc-B1","teile":3},"telc-b1-7":{"access":"telc-B1","teile":3},"telc-b1-8":{"access":"telc-B1","teile":3},"goethe-b2":{"access":"Goethe-B2","teile":2},"goethe-b2-2":{"access":"Goethe-B2","teile":2},"goethe-b2-3":{"access":"Goethe-B2","teile":2},"goethe-b2-4":{"access":"Goethe-B2","teile":2},"goethe-b2-5":{"access":"Goethe-B2","teile":2},"goethe-b2-6":{"access":"Goethe-B2","teile":2},"goethe-b2-7":{"access":"Goethe-B2","teile":2},"telc-b2":{"access":"B2","teile":3},"telc-b2-2":{"access":"B2","teile":3},"telc-b2-3":{"access":"B2","teile":3},"telc-b2-4":{"access":"B2","teile":3},"telc-b2-5":{"access":"B2","teile":3},"telc-b2-6":{"access":"B2","teile":3},"telc-b2-7":{"access":"B2","teile":3},"telc-c1-hs":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-2":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-3":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-4":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-5":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-6":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-7":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-8":{"access":"telc-C1-HS","teile":2},"ueb-a1-01":{"access":"A1","teile":1},"ueb-a1-02":{"access":"A1","teile":1},"ueb-a1-03":{"access":"A1","teile":1},"ueb-a1-04":{"access":"A1","teile":1},"ueb-a1-05":{"access":"A1","teile":1},"ueb-a1-06":{"access":"A1","teile":1},"ueb-a1-07":{"access":"A1","teile":1},"ueb-a1-08":{"access":"A1","teile":1},"ueb-a1-09":{"access":"A1","teile":1},"ueb-a1-10":{"access":"A1","teile":1},"ueb-a1-11":{"access":"A1","teile":1},"ueb-a1-12":{"access":"A1","teile":1},"ueb-a1-13":{"access":"A1","teile":1},"ueb-a1-14":{"access":"A1","teile":1},"ueb-a1-15":{"access":"A1","teile":1},"ueb-a1-16":{"access":"A1","teile":1},"ueb-a2-01":{"access":"A2","teile":1},"ueb-a2-02":{"access":"A2","teile":1},"ueb-a2-03":{"access":"A2","teile":1},"ueb-a2-04":{"access":"A2","teile":1},"ueb-a2-05":{"access":"A2","teile":1},"ueb-a2-06":{"access":"A2","teile":1},"ueb-a2-07":{"access":"A2","teile":1},"ueb-a2-08":{"access":"A2","teile":1},"ueb-a2-09":{"access":"A2","teile":1},"ueb-a2-10":{"access":"A2","teile":1},"ueb-a2-11":{"access":"A2","teile":1},"ueb-a2-12":{"access":"A2","teile":1},"ueb-a2-13":{"access":"A2","teile":1},"ueb-a2-14":{"access":"A2","teile":1},"ueb-a2-15":{"access":"A2","teile":1},"ueb-a2-16":{"access":"A2","teile":1},"ueb-b1-01":{"access":"B1","teile":1},"ueb-b1-02":{"access":"B1","teile":1},"ueb-b1-03":{"access":"B1","teile":1},"ueb-b1-04":{"access":"B1","teile":1},"ueb-b1-05":{"access":"B1","teile":1},"ueb-b1-06":{"access":"B1","teile":1},"ueb-b1-07":{"access":"B1","teile":1},"ueb-b1-08":{"access":"B1","teile":1},"ueb-b1-09":{"access":"B1","teile":1},"ueb-b1-10":{"access":"B1","teile":1},"ueb-b1-11":{"access":"B1","teile":1},"ueb-b1-12":{"access":"B1","teile":1},"ueb-b1-13":{"access":"B1","teile":1},"ueb-b1-14":{"access":"B1","teile":1},"ueb-b1-15":{"access":"B1","teile":1},"ueb-b1-16":{"access":"B1","teile":1},"ueb-b1-17":{"access":"B1","teile":1},"ueb-b1-18":{"access":"B1","teile":1},"ueb-b1-19":{"access":"B1","teile":1},"ueb-b1-20":{"access":"B1","teile":1},"ueb-b1-21":{"access":"B1","teile":1},"ueb-b1-22":{"access":"B1","teile":1},"ueb-b1-23":{"access":"B1","teile":1},"ueb-b1-24":{"access":"B1","teile":1},"ueb-b2-01":{"access":"B2","teile":1},"ueb-b2-02":{"access":"B2","teile":1},"ueb-b2-03":{"access":"B2","teile":1},"ueb-b2-04":{"access":"B2","teile":1},"ueb-b2-05":{"access":"B2","teile":1},"ueb-b2-06":{"access":"B2","teile":1},"ueb-b2-07":{"access":"B2","teile":1},"ueb-b2-08":{"access":"B2","teile":1},"ueb-b2-09":{"access":"B2","teile":1},"ueb-b2-10":{"access":"B2","teile":1},"ueb-b2-11":{"access":"B2","teile":1},"ueb-b2-12":{"access":"B2","teile":1},"ueb-b2-13":{"access":"B2","teile":1},"ueb-b2-14":{"access":"B2","teile":1},"ueb-b2-15":{"access":"B2","teile":1},"ueb-b2-16":{"access":"B2","teile":1},"ueb-b2-17":{"access":"B2","teile":1},"ueb-b2-18":{"access":"B2","teile":1},"ueb-b2-19":{"access":"B2","teile":1},"ueb-b2-20":{"access":"B2","teile":1},"ueb-c1-01":{"access":"C1","teile":1},"ueb-c1-02":{"access":"C1","teile":1}}/*END*/;
 
 const TICKET_TTL_MS = 60 * 60 * 1000;   // 시작 허가 코드 유효 시간
 const TICKET_EXAMINER = 6;              // 한 시도에서 시험관 연결을 받을 수 있는 횟수
 const TICKET_PARTNER = 2;               // 한 시도에서 파트너 연결을 받을 수 있는 횟수
-const REFUND_CAP = 2;                   // Teil마다 연결 실패로 돌려받을 수 있는 횟수(관리자는 제한 없음)
+const REFUND_CAP = 2;                   // Teil마다 대화가 시작된 뒤 60초 안에 끊긴 시도를 돌려받을 수 있는 횟수(관리자는 제한 없음)
+const NOCONN_CAP = 10;                  // Teil마다 대화가 시작되기 전에 연결이 실패한 시도를 돌려받을 수 있는 횟수(위와 따로 셈)
+const NOCONN_WINDOW_MS = 10 * 60 * 1000; // 그런 실패는 시작 허가를 받은 뒤 이 시간 안에만 돌려받음
+const EVAL_BACK_MS = 10 * 60 * 1000;    // 결과 없이 끝난 평가 연결을 이 시간 안에 알리면 평가 요청 횟수를 돌려줌
+const EVAL_TRY_CAP = 12;                // Teil마다 평가 연결을 받을 수 있는 전체 횟수(돌려받은 것 포함)
 const LOCK_MS = 60 * 1000;              // 비밀번호 5회 실패 시 잠금 시간
 const IP_LOCK_MS = 5 * 60 * 1000;       // 같은 주소에서 30회 실패 시 잠금 시간
 const MAIL_DAILY = 40;                  // 한 계정이 하루에 보낼 수 있는 결과 메일 수
@@ -193,27 +199,52 @@ async function hSign(env, req, body) {
     const has = await env.DB.prepare('SELECT 1 AS x FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3 LIMIT 1').bind(acc.id, exam, teil).first();
     if (!has) throw new HttpError(403, 'no_attempt', '연습 기록이 없는 Teil은 평가할 수 없습니다.');
     const cap = Math.max(4, acc.max * 2);
-    const r = await env.DB.prepare('INSERT INTO evals(id, exam, teil, n) VALUES(?1, ?2, ?3, 1) ON CONFLICT(id, exam, teil) DO UPDATE SET n = n + 1 WHERE n < ?4')
-      .bind(acc.id, exam, teil, cap).run();
+    const r = await env.DB.prepare('INSERT INTO evals(id, exam, teil, n, at, tries) VALUES(?1, ?2, ?3, 1, ?5, 1) ON CONFLICT(id, exam, teil) DO UPDATE SET n = n + 1, at = ?5, tries = tries + 1 WHERE n < ?4 AND tries < ?6')
+      .bind(acc.id, exam, teil, cap, now(), EVAL_TRY_CAP).run();
     if (!r.meta.changes) throw new HttpError(429, 'eval_limit', '이 Teil의 평가 요청 횟수를 모두 사용했습니다.');
     try {
       return { url: await signedUrl(env, env.AGENT_EVALUATOR) };
     } catch (e) {
-      await env.DB.prepare('UPDATE evals SET n = n - 1 WHERE id = ?1 AND exam = ?2 AND teil = ?3 AND n > 0').bind(acc.id, exam, teil).run();
+      await env.DB.prepare('UPDATE evals SET n = n - 1, tries = tries - 1, at = 0 WHERE id = ?1 AND exam = ?2 AND teil = ?3 AND n > 0').bind(acc.id, exam, teil).run();
       throw e;
     }
   }
   throw new HttpError(400, 'bad_role', '알 수 없는 요청입니다.');
 }
 
+/* 횟수 돌려받기(2026-12-14 바꿈)
+   - kind 'noconn': 음성 서버와 대화가 시작되기 전에 연결이 실패한 시도. 시작 허가를 받은 지 10분 안이면 Teil마다 NOCONN_CAP번까지 돌려줍니다.
+     예전에는 이것도 REFUND_CAP 2회에 함께 들어가, 음성 서버가 연결을 받지 않으면 세 번째 실패부터 학생의 연습 횟수가 그대로 줄었습니다.
+   - kind 'eval': 평가 연결이 결과 없이 끝남. 마지막 평가 연결을 받은 지 10분 안이면 평가 요청 횟수 1회를 돌려줍니다.
+   - 그 밖(대화가 시작된 뒤 60초 안에 끊김, 연습 도중 페이지가 새로 열림): Teil마다 REFUND_CAP번까지.
+   학생 화면이 보낸 실패 사유(why)는 fail_log 표에 남깁니다(30일 지난 줄은 지움). */
+async function logFail(env, acc, exam, teil, kind, why) {
+  try {
+    await env.DB.prepare('INSERT INTO fail_log(id, at, exam, teil, kind, why) VALUES(?1, ?2, ?3, ?4, ?5, ?6)').bind(acc.id, now(), exam, teil, kind, clean(why, 300)).run();
+    await env.DB.prepare('DELETE FROM fail_log WHERE at < ?1').bind(now() - 30 * 86400000).run();
+  } catch (e) { console.log('fail_log', e && e.message); }
+}
 async function hRefund(env, req, body) {
   const acc = await authenticate(env, req, body);
+  const kind = String(body.kind || '');
+  if (kind === 'eval') {
+    const exam = String(body.exam || ''), teil = checkExam(acc, exam, body.teil);
+    await logFail(env, acc, exam, teil, 'eval', body.why);
+    const r = await env.DB.prepare('UPDATE evals SET n = n - 1, at = 0 WHERE id = ?1 AND exam = ?2 AND teil = ?3 AND n > 0 AND at > ?4')
+      .bind(acc.id, exam, teil, now() - EVAL_BACK_MS).run();
+    if (!r.meta.changes) throw new HttpError(409, 'no_eval', '돌려줄 평가 요청을 찾지 못했습니다.');
+    return { ok: true };
+  }
   const code = String(body.ticket || '');
-  const tk = await env.DB.prepare('SELECT exam, teil, no FROM tickets WHERE code = ?1 AND id = ?2').bind(code, acc.id).first();
+  const tk = await env.DB.prepare('SELECT exam, teil, no, exp FROM tickets WHERE code = ?1 AND id = ?2').bind(code, acc.id).first();
   if (!tk) throw new HttpError(403, 'no_ticket', '돌려줄 시도를 찾지 못했습니다.');
-  const cap = acc.admin ? 9999 : REFUND_CAP;
-  const r = await env.DB.prepare('INSERT INTO refunds(id, exam, teil, n) VALUES(?1, ?2, ?3, 1) ON CONFLICT(id, exam, teil) DO UPDATE SET n = n + 1 WHERE n < ?4')
-    .bind(acc.id, tk.exam, tk.teil, cap).run();
+  const noconn = kind === 'noconn' && tk.exp - TICKET_TTL_MS > now() - NOCONN_WINDOW_MS;
+  await logFail(env, acc, tk.exam, tk.teil, noconn ? 'noconn' : 'short', body.why);
+  const r = noconn
+    ? await env.DB.prepare('INSERT INTO refunds(id, exam, teil, n, nc) VALUES(?1, ?2, ?3, 0, 1) ON CONFLICT(id, exam, teil) DO UPDATE SET nc = nc + 1 WHERE nc < ?4')
+      .bind(acc.id, tk.exam, tk.teil, acc.admin ? 9999 : NOCONN_CAP).run()
+    : await env.DB.prepare('INSERT INTO refunds(id, exam, teil, n) VALUES(?1, ?2, ?3, 1) ON CONFLICT(id, exam, teil) DO UPDATE SET n = n + 1 WHERE n < ?4')
+      .bind(acc.id, tk.exam, tk.teil, acc.admin ? 9999 : REFUND_CAP).run();
   if (!r.meta.changes) throw new HttpError(429, 'refund_limit', '이 Teil은 더 이상 횟수를 돌려받을 수 없습니다.');
   await env.DB.prepare('DELETE FROM tickets WHERE code = ?1').bind(code).run();
   await env.DB.prepare('DELETE FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3 AND no = ?4').bind(acc.id, tk.exam, tk.teil, tk.no).run();
@@ -231,7 +262,9 @@ async function hAdminUsage(env, req, body) {
   for (const a of accs) byId[a.id] = { name: a.name, levels: JSON.parse(a.levels), max: a.max, admin: !!a.admin, usage: {}, evals: {} };
   for (const r of rs) if (byId[r.id]) byId[r.id].usage[r.exam + '|' + r.teil] = { n: r.c, last: r.last };
   for (const r of ev) if (byId[r.id]) byId[r.id].evals[r.exam + '|' + r.teil] = r.n;
-  return { accounts: accs.map(a => byId[a.id]) };
+  let fails = [];
+  try { fails = (await env.DB.prepare('SELECT id, at, exam, teil, kind, why FROM fail_log ORDER BY at DESC LIMIT 40').all()).results || []; } catch (e) { }
+  return { accounts: accs.map(a => byId[a.id]), fails };
 }
 
 async function hAdminReset(env, req, body) {
