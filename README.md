@@ -9,3 +9,7 @@
 ## 새 시험·연습을 추가할 때
 
 말하기 페이지(SODA-Lehrwerk `sprechen/index.html`)에 시험을 더하면, `worker.js`의 `EXAM_MAP`(`/*EXAM_MAP*/{…}/*END*/`)에도 같은 id를 `{"access": 레벨 키, "teile": Teil 수}`로 더해야 학생이 시작할 수 있습니다.
+
+## 배포 기록
+
+- 2026-12-13: Cloudflare Workers Builds 연결(sprechen ← 이 저장소 main). 이 커밋부터 자동 배포합니다.
