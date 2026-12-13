@@ -1,0 +1,15 @@
+{
+  // SODA SPRECHEN Worker · https://sprechen.windschlaf.workers.dev
+  // 이 저장소의 main 브랜치에 커밋하면 Cloudflare Workers Builds가 "npx wrangler deploy"로 바로 배포합니다.
+  "name": "sprechen",
+  "main": "worker.js",
+  "account_id": "48d08bd2dbbd833f6ebe8f9e03e27dc6",
+  "compatibility_date": "2026-10-30",
+  "workers_dev": true,
+  // 대시보드에서 정한 변수(AGENT_EXAMINER, AGENT_PARTNER, AGENT_EVALUATOR 등)를 배포 때 지우지 않습니다.
+  // 비밀값(ELEVENLABS_API_KEY, MAIL_KEY, MAIL_URL)은 배포로 지워지지 않으며, 이 저장소에는 넣지 않습니다.
+  "keep_vars": true,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "sprechen", "database_id": "c8190b54-981a-46fe-bb09-6a12769ee8fb" }
+  ]
+}

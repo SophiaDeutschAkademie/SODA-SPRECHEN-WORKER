@@ -1,0 +1,484 @@
+/* SODA SPRECHEN Worker
+   - 로그인 확인, 시험·Teil별 연습 횟수 저장(D1), ElevenLabs 연결 주소(signed URL) 발급을 맡습니다.
+   - 에이전트 ID와 API 키는 이 Worker의 변수·비밀값에만 있고 학생용 HTML에는 없습니다.
+   - 필요한 설정: D1 연결 이름 DB / 변수 AGENT_EXAMINER, AGENT_PARTNER, AGENT_EVALUATOR / 비밀값 ELEVENLABS_API_KEY
+   - 선택 변수: ORIGINS (허용 출처, 쉼표로 구분. 비우면 모든 출처 허용)
+   - 결과 메일: MAIL_URL(Google Apps Script 웹 앱 주소), MAIL_KEY(중계와 맞춘 공유 키) — 둘 다 있어야 /report가 동작합니다.
+   - 학습 포탈 연동(2026-11): /portal/seen 은 포탈 로그인 시각을 남기고, /portal/status 는 포탈 관리자에게 학생별 마지막 로그인과 마지막 말하기를 알려 줍니다.
+     포탈은 서버가 없으므로, 보낸 키로 포탈의 학생 파일(GitHub Pages의 data/{sid}.bin)이 실제로 열리는지 확인해 로그인한 사람인지 판단합니다.
+     키는 확인에만 쓰고 저장하지 않습니다. 기록 표(portal_seen)는 처음 쓸 때 자동으로 만듭니다. 선택 변수: PORTAL_DATA (기본값은 아래 주소)
+   - 포탈 로그인으로 계정 맞추기(2026-11-12): /login 요청에 포탈 로그인 확인값(sid, k)이 함께 왔는데 아이디·비밀번호가 맞지 않으면,
+     그 포탈 학생 파일이 실제로 열리는지 확인한 뒤 그 학생의 말하기 계정을 만들거나(없을 때) 비밀번호를 방금 보낸 것으로 바꿉니다(다를 때).
+     포탈에서 학생을 추가하거나 비밀번호를 새로 만들어도 말하기 계정을 따로 등록하지 않아도 됩니다. 자세한 규칙은 아래 portalAccount에 있습니다.
+   - 포탈 레벨 반영(2026-12-07): 포탈 로그인 확인값이 함께 온 로그인에서 포탈 레벨에 맞는 레벨 키를 계정에 더합니다(portalLevelSync). 더하기만 하고 빼지는 않습니다. */
+
+const EXAM_MAP = /*EXAM_MAP*/{"goethe-a2":{"access":"A2","teile":3},"goethe-a2-2":{"access":"A2","teile":3},"goethe-a2-3":{"access":"A2","teile":3},"goethe-a2-4":{"access":"A2","teile":3},"goethe-a2-5":{"access":"A2","teile":3},"goethe-a2-6":{"access":"A2","teile":3},"goethe-a2-7":{"access":"A2","teile":3},"goethe-a2-8":{"access":"A2","teile":3},"goethe-a2-9":{"access":"A2","teile":3},"goethe-a2-10":{"access":"A2","teile":3},"goethe-b1":{"access":"B1","teile":3},"goethe-b1-2":{"access":"B1","teile":3},"goethe-b1-3":{"access":"B1","teile":3},"goethe-b1-4":{"access":"B1","teile":3},"goethe-b1-5":{"access":"B1","teile":3},"goethe-b1-6":{"access":"B1","teile":3},"goethe-b1-7":{"access":"B1","teile":3},"goethe-b1-8":{"access":"B1","teile":3},"goethe-b1-9":{"access":"B1","teile":3},"goethe-b1-10":{"access":"B1","teile":3},"telc-b1":{"access":"telc-B1","teile":3},"telc-b1-2":{"access":"telc-B1","teile":3},"telc-b1-3":{"access":"telc-B1","teile":3},"telc-b1-4":{"access":"telc-B1","teile":3},"telc-b1-5":{"access":"telc-B1","teile":3},"telc-b1-6":{"access":"telc-B1","teile":3},"telc-b1-7":{"access":"telc-B1","teile":3},"telc-b1-8":{"access":"telc-B1","teile":3},"goethe-b2":{"access":"Goethe-B2","teile":2},"goethe-b2-2":{"access":"Goethe-B2","teile":2},"goethe-b2-3":{"access":"Goethe-B2","teile":2},"goethe-b2-4":{"access":"Goethe-B2","teile":2},"goethe-b2-5":{"access":"Goethe-B2","teile":2},"goethe-b2-6":{"access":"Goethe-B2","teile":2},"goethe-b2-7":{"access":"Goethe-B2","teile":2},"telc-b2":{"access":"B2","teile":3},"telc-b2-2":{"access":"B2","teile":3},"telc-b2-3":{"access":"B2","teile":3},"telc-b2-4":{"access":"B2","teile":3},"telc-b2-5":{"access":"B2","teile":3},"telc-b2-6":{"access":"B2","teile":3},"telc-b2-7":{"access":"B2","teile":3},"telc-c1-hs":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-2":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-3":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-4":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-5":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-6":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-7":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-8":{"access":"telc-C1-HS","teile":2},"ueb-a1-01":{"access":"A1","teile":1},"ueb-a1-02":{"access":"A1","teile":1},"ueb-a1-03":{"access":"A1","teile":1},"ueb-a1-04":{"access":"A1","teile":1},"ueb-a1-05":{"access":"A1","teile":1},"ueb-a1-06":{"access":"A1","teile":1},"ueb-a1-07":{"access":"A1","teile":1},"ueb-a1-08":{"access":"A1","teile":1},"ueb-a1-09":{"access":"A1","teile":1},"ueb-a1-10":{"access":"A1","teile":1},"ueb-a1-11":{"access":"A1","teile":1},"ueb-a1-12":{"access":"A1","teile":1},"ueb-a1-13":{"access":"A1","teile":1},"ueb-a1-14":{"access":"A1","teile":1},"ueb-a1-15":{"access":"A1","teile":1},"ueb-a1-16":{"access":"A1","teile":1},"ueb-a2-01":{"access":"A2","teile":1},"ueb-a2-02":{"access":"A2","teile":1},"ueb-a2-03":{"access":"A2","teile":1},"ueb-a2-04":{"access":"A2","teile":1},"ueb-a2-05":{"access":"A2","teile":1},"ueb-a2-06":{"access":"A2","teile":1},"ueb-a2-07":{"access":"A2","teile":1},"ueb-a2-08":{"access":"A2","teile":1},"ueb-a2-09":{"access":"A2","teile":1},"ueb-a2-10":{"access":"A2","teile":1},"ueb-a2-11":{"access":"A2","teile":1},"ueb-a2-12":{"access":"A2","teile":1},"ueb-a2-13":{"access":"A2","teile":1},"ueb-a2-14":{"access":"A2","teile":1},"ueb-a2-15":{"access":"A2","teile":1},"ueb-a2-16":{"access":"A2","teile":1},"ueb-b1-01":{"access":"B1","teile":1},"ueb-b1-02":{"access":"B1","teile":1},"ueb-b1-03":{"access":"B1","teile":1},"ueb-b1-04":{"access":"B1","teile":1},"ueb-b1-05":{"access":"B1","teile":1},"ueb-b1-06":{"access":"B1","teile":1},"ueb-b1-07":{"access":"B1","teile":1},"ueb-b1-08":{"access":"B1","teile":1},"ueb-b1-09":{"access":"B1","teile":1},"ueb-b1-10":{"access":"B1","teile":1},"ueb-b1-11":{"access":"B1","teile":1},"ueb-b1-12":{"access":"B1","teile":1},"ueb-b1-13":{"access":"B1","teile":1},"ueb-b1-14":{"access":"B1","teile":1},"ueb-b1-15":{"access":"B1","teile":1},"ueb-b1-16":{"access":"B1","teile":1},"ueb-b1-17":{"access":"B1","teile":1},"ueb-b1-18":{"access":"B1","teile":1},"ueb-b1-19":{"access":"B1","teile":1},"ueb-b1-20":{"access":"B1","teile":1},"ueb-b1-21":{"access":"B1","teile":1},"ueb-b1-22":{"access":"B1","teile":1},"ueb-b1-23":{"access":"B1","teile":1},"ueb-b1-24":{"access":"B1","teile":1},"ueb-b2-01":{"access":"B2","teile":1},"ueb-b2-02":{"access":"B2","teile":1},"ueb-b2-03":{"access":"B2","teile":1},"ueb-b2-04":{"access":"B2","teile":1},"ueb-b2-05":{"access":"B2","teile":1},"ueb-b2-06":{"access":"B2","teile":1},"ueb-b2-07":{"access":"B2","teile":1},"ueb-b2-08":{"access":"B2","teile":1},"ueb-b2-09":{"access":"B2","teile":1},"ueb-b2-10":{"access":"B2","teile":1},"ueb-b2-11":{"access":"B2","teile":1},"ueb-b2-12":{"access":"B2","teile":1},"ueb-b2-13":{"access":"B2","teile":1},"ueb-b2-14":{"access":"B2","teile":1},"ueb-b2-15":{"access":"B2","teile":1},"ueb-b2-16":{"access":"B2","teile":1},"ueb-b2-17":{"access":"B2","teile":1},"ueb-b2-18":{"access":"B2","teile":1},"ueb-b2-19":{"access":"B2","teile":1},"ueb-b2-20":{"access":"B2","teile":1},"ueb-c1-01":{"access":"C1","teile":1},"ueb-c1-02":{"access":"C1","teile":1}}/*END*/;
+
+const TICKET_TTL_MS = 60 * 60 * 1000;   // 시작 허가 코드 유효 시간
+const TICKET_EXAMINER = 6;              // 한 시도에서 시험관 연결을 받을 수 있는 횟수
+const TICKET_PARTNER = 2;               // 한 시도에서 파트너 연결을 받을 수 있는 횟수
+const REFUND_CAP = 2;                   // Teil마다 연결 실패로 돌려받을 수 있는 횟수(관리자는 제한 없음)
+const LOCK_MS = 60 * 1000;              // 비밀번호 5회 실패 시 잠금 시간
+const IP_LOCK_MS = 5 * 60 * 1000;       // 같은 주소에서 30회 실패 시 잠금 시간
+const MAIL_DAILY = 40;                  // 한 계정이 하루에 보낼 수 있는 결과 메일 수
+const MAIL_DAILY_ADMIN = 400;
+const FILE_MAX = 300 * 1000;            // 첨부 HTML 최대 글자 수
+const enc = new TextEncoder();
+
+const norm = s => String(s == null ? '' : s).normalize('NFC').trim();
+const idKey = s => norm(s).toLowerCase();
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const now = () => Date.now();
+
+class HttpError extends Error {
+  constructor(status, code, message, extra) { super(message); this.status = status; this.code = code; this.extra = extra || {}; }
+}
+
+async function hashPw(salt, pw) {
+  return hex(await crypto.subtle.digest('SHA-256', enc.encode('soda-sprechen|' + salt + '|' + norm(pw))));
+}
+function same(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function randHex(n) { const u = new Uint8Array(n); crypto.getRandomValues(u); return hex(u); }
+
+function corsHeaders(req, env) {
+  const origin = req.headers.get('Origin') || '';
+  const list = (env.ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+  let allow = '*';
+  if (list.length) allow = list.includes(origin) ? origin : list[0];
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin'
+  };
+}
+function json(req, env, status, obj) {
+  return new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...corsHeaders(req, env) } });
+}
+
+/* ---------------- 로그인 실패 기록 ---------------- */
+async function checkLock(env, keys) {
+  const t = now();
+  for (const k of keys) {
+    const r = await env.DB.prepare('SELECT n, until FROM fails WHERE k = ?1').bind(k).first();
+    if (r && r.until > t) throw new HttpError(429, 'locked', '로그인에 여러 번 실패했습니다. ' + Math.ceil((r.until - t) / 1000) + '초 뒤에 다시 시도해 주십시오.', { retry: Math.ceil((r.until - t) / 1000) });
+  }
+}
+async function addFail(env, k, limit, lockMs) {
+  const t = now();
+  const r = await env.DB.prepare('SELECT n FROM fails WHERE k = ?1').bind(k).first();
+  const n = (r ? r.n : 0) + 1;
+  if (n >= limit) await env.DB.prepare('INSERT INTO fails(k, n, until) VALUES(?1, 0, ?2) ON CONFLICT(k) DO UPDATE SET n = 0, until = ?2').bind(k, t + lockMs).run();
+  else await env.DB.prepare('INSERT INTO fails(k, n, until) VALUES(?1, ?2, 0) ON CONFLICT(k) DO UPDATE SET n = ?2').bind(k, n).run();
+}
+
+const BAD_LOGIN = '아이디 또는 비밀번호가 맞지 않습니다.';
+const ACC_COLS = 'SELECT id, name, salt, hash, levels, max, admin FROM accounts WHERE ';
+/* portal: 로그인 요청(/login)에서만 참입니다. 아이디·비밀번호가 맞지 않을 때, 함께 온 학습 포탈 로그인 확인값으로 계정을 맞춰 봅니다(아래 portalAccount). */
+async function authenticate(env, req, body, portal) {
+  const id = idKey(body.id), pw = norm(body.pw);
+  if (!id || !pw || id.length > 40 || pw.length > 80) throw new HttpError(401, 'bad_login', BAD_LOGIN);
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  const uk = 'u:' + id, ik = 'i:' + ip;
+  await checkLock(env, [uk, ik]);
+  let acc = await env.DB.prepare(ACC_COLS + 'id = ?1').bind(id).first();
+  const h = await hashPw(acc ? acc.salt : '0'.repeat(32), pw);
+  if (!acc || !same(h, acc.hash)) {
+    acc = portal && body.sid && body.k ? await portalAccount(env, body, id, pw) : null;
+    if (!acc) {
+      await addFail(env, uk, 5, LOCK_MS);
+      await addFail(env, ik, 30, IP_LOCK_MS);
+      throw new HttpError(401, 'bad_login', BAD_LOGIN);
+    }
+  }
+  await env.DB.prepare('DELETE FROM fails WHERE k = ?1').bind(uk).run();
+  return { id: acc.id, name: acc.name, levels: JSON.parse(acc.levels), max: acc.max, admin: !!acc.admin };
+}
+
+function checkExam(acc, exam, teil) {
+  const ex = EXAM_MAP[exam];
+  if (!ex) throw new HttpError(400, 'bad_exam', '알 수 없는 시험입니다.');
+  const t = Number(teil);
+  if (!Number.isInteger(t) || t < 1 || t > ex.teile) throw new HttpError(400, 'bad_teil', '알 수 없는 Teil입니다.');
+  if (!acc.levels.includes(ex.access)) throw new HttpError(403, 'no_access', '이 시험은 열려 있지 않습니다.');
+  return t;
+}
+
+async function usageOf(env, id) {
+  const rs = await env.DB.prepare('SELECT exam, teil, COUNT(*) AS c FROM attempts WHERE id = ?1 GROUP BY exam, teil').bind(id).all();
+  const used = {};
+  for (const r of rs.results || []) used[r.exam + '|' + r.teil] = r.c;
+  return used;
+}
+
+/* ---------------- 처리 ---------------- */
+async function hLogin(env, req, body) {
+  const acc = await authenticate(env, req, body, true);
+  if (body.sid && body.k && !acc.admin) acc.levels = await portalLevelSync(env, acc, body);
+  return { id: acc.name, levels: acc.levels, max: acc.max, admin: acc.admin, used: await usageOf(env, acc.id) };
+}
+/* 포탈 레벨 반영(2026-12-07): 포탈 로그인 확인값(sid, k)이 함께 온 로그인에서, 그 포탈 학생 파일에 적힌 이름이 이 계정과 같으면
+   포탈 레벨에서 정한 레벨 키(portalLevels)를 계정에 더합니다. 더하기만 하고 빼지는 않습니다(따로 열어 준 telc-B1 등은 그대로 둡니다).
+   예: 포탈에서 레벨이 C1인 학생은 다음 로그인 때 C1 챕터 말하기 연습이 열립니다. 포탈 파일을 열지 못하면 레벨을 바꾸지 않고 로그인을 계속합니다. */
+async function portalLevelSync(env, acc, body) {
+  try {
+    const p = await portalOpen(env, body);
+    if (p.admin || squash(idKey(p.name)) !== squash(acc.id)) return acc.levels;
+    const add = portalLevels(p).filter(l => !acc.levels.includes(l));
+    if (!add.length) return acc.levels;
+    const levels = acc.levels.concat(add);
+    await env.DB.prepare('UPDATE accounts SET levels = ?2 WHERE id = ?1').bind(acc.id, JSON.stringify(levels)).run();
+    return levels;
+  } catch (e) { return acc.levels; }
+}
+
+async function hStart(env, req, body) {
+  const acc = await authenticate(env, req, body);
+  const exam = String(body.exam || ''), teil = checkExam(acc, exam, body.teil);
+  let reserved = false;
+  for (let i = 0; i < 4 && !reserved; i++) {
+    try {
+      const r = await env.DB.prepare(
+        'INSERT INTO attempts(id, exam, teil, no, at) SELECT ?1, ?2, ?3, COALESCE(MAX(no), 0) + 1, ?4 FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3 HAVING COALESCE(MAX(no), 0) < ?5'
+      ).bind(acc.id, exam, teil, now(), acc.max).run();
+      if (!r.meta.changes) throw new HttpError(409, 'used_up', '이 Teil의 연습 횟수를 모두 사용했습니다.');
+      reserved = true;
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      if (i === 3) throw e;                       // 동시에 시작한 요청과 부딪힌 경우에만 다시 시도합니다.
+    }
+  }
+  const row = await env.DB.prepare('SELECT MAX(no) AS no, COUNT(*) AS c FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3').bind(acc.id, exam, teil).first();
+  const ticket = randHex(24);
+  await env.DB.prepare('DELETE FROM tickets WHERE exp < ?1').bind(now()).run();
+  await env.DB.prepare('INSERT INTO tickets(code, id, exam, teil, no, exp, ex_left, pa_left) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
+    .bind(ticket, acc.id, exam, teil, row.no, now() + TICKET_TTL_MS, TICKET_EXAMINER, TICKET_PARTNER).run();
+  return { ok: true, no: row.no, used: row.c, ticket };
+}
+
+async function signedUrl(env, agentId) {
+  if (!agentId || !env.ELEVENLABS_API_KEY) throw new HttpError(500, 'config', '서버 설정이 끝나지 않았습니다. 선생님께 알려 주십시오.');
+  let r;
+  try {
+    r = await fetch('https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=' + encodeURIComponent(agentId), { headers: { 'xi-api-key': env.ELEVENLABS_API_KEY } });
+  } catch (e) { throw new HttpError(502, 'upstream', '음성 서버에 연결하지 못했습니다. 잠시 뒤에 다시 시도해 주십시오.'); }
+  if (!r.ok) throw new HttpError(502, 'upstream', '음성 서버가 연결을 허가하지 않았습니다(' + r.status + '). 선생님께 알려 주십시오.');
+  const j = await r.json().catch(() => null);
+  if (!j || typeof j.signed_url !== 'string' || !j.signed_url.startsWith('wss://api.elevenlabs.io/')) throw new HttpError(502, 'upstream', '음성 서버의 응답이 올바르지 않습니다.');
+  return j.signed_url;
+}
+
+async function hSign(env, req, body) {
+  const acc = await authenticate(env, req, body);
+  const role = String(body.role || '');
+  if (role === 'examiner' || role === 'partner') {
+    const col = role === 'examiner' ? 'ex_left' : 'pa_left';
+    const r = await env.DB.prepare('UPDATE tickets SET ' + col + ' = ' + col + ' - 1 WHERE code = ?1 AND id = ?2 AND exp > ?3 AND ' + col + ' > 0')
+      .bind(String(body.ticket || ''), acc.id, now()).run();
+    if (!r.meta.changes) throw new HttpError(403, 'no_ticket', '연습 시작 허가가 없거나 만료되었습니다. 처음부터 다시 시작해 주십시오.');
+    try {
+      return { url: await signedUrl(env, role === 'examiner' ? env.AGENT_EXAMINER : env.AGENT_PARTNER) };
+    } catch (e) {
+      await env.DB.prepare('UPDATE tickets SET ' + col + ' = ' + col + ' + 1 WHERE code = ?1').bind(String(body.ticket)).run();
+      throw e;
+    }
+  }
+  if (role === 'evaluator') {
+    const exam = String(body.exam || ''), teil = checkExam(acc, exam, body.teil);
+    const has = await env.DB.prepare('SELECT 1 AS x FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3 LIMIT 1').bind(acc.id, exam, teil).first();
+    if (!has) throw new HttpError(403, 'no_attempt', '연습 기록이 없는 Teil은 평가할 수 없습니다.');
+    const cap = Math.max(4, acc.max * 2);
+    const r = await env.DB.prepare('INSERT INTO evals(id, exam, teil, n) VALUES(?1, ?2, ?3, 1) ON CONFLICT(id, exam, teil) DO UPDATE SET n = n + 1 WHERE n < ?4')
+      .bind(acc.id, exam, teil, cap).run();
+    if (!r.meta.changes) throw new HttpError(429, 'eval_limit', '이 Teil의 평가 요청 횟수를 모두 사용했습니다.');
+    try {
+      return { url: await signedUrl(env, env.AGENT_EVALUATOR) };
+    } catch (e) {
+      await env.DB.prepare('UPDATE evals SET n = n - 1 WHERE id = ?1 AND exam = ?2 AND teil = ?3 AND n > 0').bind(acc.id, exam, teil).run();
+      throw e;
+    }
+  }
+  throw new HttpError(400, 'bad_role', '알 수 없는 요청입니다.');
+}
+
+async function hRefund(env, req, body) {
+  const acc = await authenticate(env, req, body);
+  const code = String(body.ticket || '');
+  const tk = await env.DB.prepare('SELECT exam, teil, no FROM tickets WHERE code = ?1 AND id = ?2').bind(code, acc.id).first();
+  if (!tk) throw new HttpError(403, 'no_ticket', '돌려줄 시도를 찾지 못했습니다.');
+  const cap = acc.admin ? 9999 : REFUND_CAP;
+  const r = await env.DB.prepare('INSERT INTO refunds(id, exam, teil, n) VALUES(?1, ?2, ?3, 1) ON CONFLICT(id, exam, teil) DO UPDATE SET n = n + 1 WHERE n < ?4')
+    .bind(acc.id, tk.exam, tk.teil, cap).run();
+  if (!r.meta.changes) throw new HttpError(429, 'refund_limit', '이 Teil은 더 이상 횟수를 돌려받을 수 없습니다.');
+  await env.DB.prepare('DELETE FROM tickets WHERE code = ?1').bind(code).run();
+  await env.DB.prepare('DELETE FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3 AND no = ?4').bind(acc.id, tk.exam, tk.teil, tk.no).run();
+  const c = await env.DB.prepare('SELECT COUNT(*) AS c FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3').bind(acc.id, tk.exam, tk.teil).first();
+  return { ok: true, used: c.c };
+}
+
+async function hAdminUsage(env, req, body) {
+  const acc = await authenticate(env, req, body);
+  if (!acc.admin) throw new HttpError(403, 'no_access', '관리자만 볼 수 있습니다.');
+  const accs = (await env.DB.prepare('SELECT id, name, levels, max, admin FROM accounts ORDER BY admin DESC, name').all()).results || [];
+  const rs = (await env.DB.prepare('SELECT id, exam, teil, COUNT(*) AS c, MAX(at) AS last FROM attempts GROUP BY id, exam, teil').all()).results || [];
+  const ev = (await env.DB.prepare('SELECT id, exam, teil, n FROM evals').all()).results || [];
+  const byId = {};
+  for (const a of accs) byId[a.id] = { name: a.name, levels: JSON.parse(a.levels), max: a.max, admin: !!a.admin, usage: {}, evals: {} };
+  for (const r of rs) if (byId[r.id]) byId[r.id].usage[r.exam + '|' + r.teil] = { n: r.c, last: r.last };
+  for (const r of ev) if (byId[r.id]) byId[r.id].evals[r.exam + '|' + r.teil] = r.n;
+  return { accounts: accs.map(a => byId[a.id]) };
+}
+
+async function hAdminReset(env, req, body) {
+  const acc = await authenticate(env, req, body);
+  if (!acc.admin) throw new HttpError(403, 'no_access', '관리자만 할 수 있습니다.');
+  const target = idKey(body.target);
+  const t = await env.DB.prepare('SELECT id FROM accounts WHERE id = ?1').bind(target).first();
+  if (!t) throw new HttpError(404, 'no_account', '그 아이디가 없습니다.');
+  const where = ['id = ?1'], args = [target];
+  if (body.exam) {
+    if (!EXAM_MAP[body.exam]) throw new HttpError(400, 'bad_exam', '알 수 없는 시험입니다.');
+    where.push('exam = ?2'); args.push(String(body.exam));
+    if (body.teil) { where.push('teil = ?3'); args.push(Number(body.teil)); }
+  }
+  const w = where.join(' AND ');
+  const a = await env.DB.prepare('DELETE FROM attempts WHERE ' + w).bind(...args).run();
+  await env.DB.prepare('DELETE FROM evals WHERE ' + w).bind(...args).run();
+  await env.DB.prepare('DELETE FROM tickets WHERE ' + w).bind(...args).run();
+  await env.DB.prepare('DELETE FROM refunds WHERE ' + w).bind(...args).run();
+  return { ok: true, removed: a.meta.changes };
+}
+
+/* ---------------- 결과 메일 ----------------
+   학생 화면이 연습 기록·평가 결과를 보내오면, 서버가 본문을 직접 만들어(모든 글자를 이스케이프) Google Apps Script 메일 중계로 넘깁니다.
+   중계 주소(MAIL_URL)와 공유 키(MAIL_KEY)는 Worker 변수에만 있습니다. 받는 사람은 중계 스크립트에서 정합니다. */
+const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, n);
+const hesc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eh = (v, n) => hesc(clean(v, n));
+const arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [];
+const num = v => { const x = Number(v); return Number.isFinite(x) ? Math.round(x * 10) / 10 : ''; };
+const mmss = s => { s = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const kst = t => new Date(t + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 16);
+const MARK = { yes: '✓', maybe: '△', no: '✗' };
+
+function mailBodies(acc, p) {
+  const sm = p.summary && typeof p.summary === 'object' ? p.summary : {};
+  const isEval = p.kind === 'eval';
+  const head = (isEval ? '평가 결과' : '연습 기록');
+  const th = 'style="text-align:left;padding:4px 12px 4px 0;color:#555;font-weight:600;white-space:nowrap"';
+  let h = '<div style="font-family:Arial,\'Malgun Gothic\',sans-serif;font-size:14px;line-height:1.6;color:#222;max-width:720px">' +
+    '<h2 style="margin:0 0 8px">SODA 말하기 연습 · ' + head + '</h2>' +
+    '<table style="border-collapse:collapse;margin-bottom:12px">' +
+    '<tr><th ' + th + '>학생</th><td>' + eh(acc.name, 40) + '</td></tr>' +
+    '<tr><th ' + th + '>시험</th><td>' + eh(p.exam_label, 80) + '</td></tr>' +
+    '<tr><th ' + th + '>Teil</th><td>' + eh(p.teil_label, 120) + '</td></tr>' +
+    '<tr><th ' + th + '>전송 시각</th><td>' + kst(now()) + ' (한국 시간)</td></tr></table>';
+  let tx = 'SODA 말하기 연습 · ' + head + '\n학생: ' + clean(acc.name, 40) + '\n시험: ' + clean(p.exam_label, 80) + '\nTeil: ' + clean(p.teil_label, 120) + '\n';
+  const ev = sm.evaluation && typeof sm.evaluation === 'object' ? sm.evaluation : null;
+  if (ev) {
+    h += '<h3 style="margin:16px 0 4px">총평</h3><p style="margin:0">' + eh(ev.overall, 1500) + '</p>';
+    tx += '\n[총평]\n' + clean(ev.overall, 1500) + '\n';
+    const gr = arr(ev.grades, 12);
+    if (gr.length) {
+      h += '<h3 style="margin:16px 0 4px">등급(SODA 추정)' + (ev.pointsMax ? ' · 합계 ' + eh(num(ev.points), 8) + '/' + eh(num(ev.pointsMax), 8) + '점' : '') + '</h3><table style="border-collapse:collapse;width:100%">' +
+        gr.map(g => '<tr><td style="border-top:1px solid #ddd;padding:4px 8px 4px 0;vertical-align:top;white-space:nowrap"><b>' + eh(g.name, 60) + '</b></td><td style="border-top:1px solid #ddd;padding:4px 8px;vertical-align:top;white-space:nowrap">' + eh(g.grade, 12) + (g.max ? ' ' + eh(num(g.points), 8) + '/' + eh(num(g.max), 8) : '') + '</td><td style="border-top:1px solid #ddd;padding:4px 0;vertical-align:top">' + eh(g.reason, 400) + '</td></tr>').join('') + '</table>';
+      tx += '\n[등급]\n' + gr.map(g => '- ' + clean(g.name, 60) + ': ' + clean(g.grade, 12) + (g.max ? ' ' + num(g.points) + '/' + num(g.max) : '') + ' — ' + clean(g.reason, 400)).join('\n') + '\n';
+    }
+    const list = (title, items, n) => {
+      const a = arr(items, n).map(x => clean(x, 400)).filter(Boolean);
+      if (!a.length) return;
+      h += '<h3 style="margin:16px 0 4px">' + title + '</h3><ul style="margin:0;padding-left:20px">' + a.map(x => '<li>' + hesc(x) + '</li>').join('') + '</ul>';
+      tx += '\n[' + title + ']\n' + a.map(x => '- ' + x).join('\n') + '\n';
+    };
+    list('잘한 점', ev.strengths, 8);
+    const er = arr(ev.errors, 10);
+    if (er.length) {
+      h += '<h3 style="margin:16px 0 4px">고칠 문장</h3>' + er.map(x => '<div style="margin:0 0 8px"><div style="color:#b3261e">✗ ' + eh(x.o, 300) + '</div><div style="color:#1b6e3c">✓ ' + eh(x.c, 300) + '</div><div style="color:#555;font-size:13px">' + eh(x.why, 300) + '</div></div>').join('');
+      tx += '\n[고칠 문장]\n' + er.map(x => '✗ ' + clean(x.o, 300) + '\n✓ ' + clean(x.c, 300) + '\n  ' + clean(x.why, 300)).join('\n') + '\n';
+    }
+    list('다음 연습', ev.next, 8);
+    if (ev.comparison) { h += '<h3 style="margin:16px 0 4px">시도 비교</h3><p style="margin:0">' + eh(ev.comparison, 800) + '</p>'; tx += '\n[시도 비교]\n' + clean(ev.comparison, 800) + '\n'; }
+  }
+  let budget = 14000;
+  for (const a of arr(sm.attempts, 2)) {
+    if (!a || typeof a !== 'object') continue;
+    h += '<h3 style="margin:20px 0 4px;border-top:2px solid #222;padding-top:10px">' + eh(num(a.no), 4) + '번째 시도</h3>';
+    h += '<p style="margin:0 0 6px;color:#444">' + [
+      '대화 시간 ' + mmss(a.durationSec), '학생 단어 ' + num(a.words), a.share !== '' && a.share != null ? '발화 비율 ' + num(a.share) + '%' : '', '가장 긴 발화 ' + num(a.longest) + '단어',
+      '고정 표현 ' + num(a.phrases) + '종', '머뭇거림 ' + num(a.fillers) + '회'].filter(Boolean).map(x => hesc(x)).join(' · ') + '</p>';
+    h += '<p style="margin:0 0 6px;color:#444">' + eh(a.reason, 200) + (a.partner ? ' · 파트너 ' + eh(a.partner, 30) : '') + '</p>';
+    if (a.topic) h += '<p style="margin:0 0 6px;color:#444">고른 주제·카드: ' + eh(a.topic, 400) + '</p>';
+    tx += '\n=== ' + num(a.no) + '번째 시도 · ' + mmss(a.durationSec) + ' · 학생 ' + num(a.words) + '단어 ===\n';
+    const ck = arr(a.checks, 14);
+    if (ck.length) {
+      h += '<div style="margin:6px 0">' + ck.map(c => '<div>' + (MARK[c.status] || '·') + ' ' + eh(c.ko, 200) + (c.note ? ' <span style="color:#777;font-size:13px">— ' + eh(c.note, 200) + '</span>' : '') + '</div>').join('') + '</div>';
+      tx += ck.map(c => (MARK[c.status] || '·') + ' ' + clean(c.ko, 200)).join('\n') + '\n';
+    }
+    let t = '';
+    for (const b of arr(a.transcript, 120)) {
+      if (!b || budget <= 0) break;
+      const line = clean(b.text, 1200).slice(0, budget); budget -= line.length;
+      h += (t === '' ? '<div style="margin-top:8px;padding:8px 12px;background:#f5f5f5;border-radius:6px">' : '') + '<div style="margin:0 0 6px"><b>' + eh(b.who, 12) + '</b> ' + hesc(line) + '</div>';
+      t += clean(b.who, 12) + ': ' + line + '\n';
+    }
+    if (t) { h += '</div>'; tx += '\n' + t; }
+    if (budget <= 0) h += '<p style="color:#777;font-size:13px">전사가 길어 일부만 표시했습니다. 전체는 첨부 파일에 있습니다.</p>';
+  }
+  h += '<p style="margin-top:20px;color:#777;font-size:13px">점수와 등급은 전사를 바탕으로 한 SODA의 추정이며 공식 채점이 아닙니다. 전체 내용은 첨부 파일(HTML)을 열어 확인해 주십시오.</p></div>';
+  return { html: h, text: tx };
+}
+
+async function hReport(env, req, body) {
+  const acc = await authenticate(env, req, body);
+  const exam = String(body.exam || ''), teil = checkExam(acc, exam, body.teil);
+  const kind = body.kind === 'eval' ? 'eval' : 'attempt';
+  const has = await env.DB.prepare('SELECT 1 AS x FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3 LIMIT 1').bind(acc.id, exam, teil).first();
+  if (!has) throw new HttpError(403, 'no_attempt', '연습 기록이 없는 Teil의 결과는 보낼 수 없습니다.');
+  if (!env.MAIL_URL || !env.MAIL_KEY) throw new HttpError(503, 'mail_off', '결과 전송 설정이 끝나지 않았습니다. 선생님께 알려 주십시오.');
+  const file = body.file && typeof body.file === 'object' ? body.file : null;
+  if (file && String(file.html || '').length > FILE_MAX) throw new HttpError(413, 'too_large', '결과 파일이 너무 큽니다.');
+  const day = kst(now()).slice(0, 10), cap = acc.admin ? MAIL_DAILY_ADMIN : MAIL_DAILY;
+  const q = await env.DB.prepare('INSERT INTO mails(id, day, n) VALUES(?1, ?2, 1) ON CONFLICT(id, day) DO UPDATE SET n = n + 1 WHERE n < ?3').bind(acc.id, day, cap).run();
+  if (!q.meta.changes) throw new HttpError(429, 'mail_limit', '오늘 보낼 수 있는 결과 전송 횟수를 모두 사용했습니다. 내일 다시 시도해 주십시오.');
+  const m = mailBodies(acc, { kind, exam_label: body.exam_label, teil_label: body.teil_label, summary: body.summary });
+  const no = kind === 'attempt' && body.summary && Array.isArray(body.summary.attempts) && body.summary.attempts[0] ? num(body.summary.attempts[0].no) : '';
+  const subject = '[SODA 말하기] ' + clean(acc.name, 40) + ' · ' + clean(body.exam_label, 60) + ' ' + clean(body.teil_label, 60).split(' · ')[0] + ' · ' + (kind === 'eval' ? '평가 결과' : (no ? no + '번째 ' : '') + '연습 기록');
+  const payload = { key: env.MAIL_KEY, subject: clean(subject, 200), text: m.text, html: m.html };
+  if (file && file.html) payload.file = { name: clean(file.name || 'SODA 말하기 결과.html', 120).replace(/[\\/:*?"<>|_]/g, ' ').replace(/\s+/g, ' '), html: String(file.html) };
+  const undo = () => env.DB.prepare('UPDATE mails SET n = n - 1 WHERE id = ?1 AND day = ?2 AND n > 0').bind(acc.id, day).run().catch(() => { });
+  let r, j = null;
+  try {
+    r = await fetch(env.MAIL_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), redirect: 'follow', signal: AbortSignal.timeout(25000) });
+    j = await r.json().catch(() => null);
+  } catch (e) { await undo(); throw new HttpError(502, 'mail_fail', '메일 서버에 연결하지 못했습니다. 잠시 뒤에 다시 시도해 주십시오.'); }
+  if (!r.ok || !j || j.ok !== true) { await undo(); console.log('mail relay', r.status, j && j.error); throw new HttpError(502, 'mail_fail', '메일 서버가 발송을 거절했습니다. 잠시 뒤에 다시 시도해 주십시오.'); }
+  return { ok: true };
+}
+
+/* ---------------- 학습 포탈 연동 ---------------- */
+const PORTAL_DATA = 'https://sophiadeutschakademie.github.io/SODA-LERNPORTAL/data/';
+let portalReady = null;
+function portalTable(env) {
+  if (!portalReady) portalReady = env.DB.prepare('CREATE TABLE IF NOT EXISTS portal_seen (sid TEXT PRIMARY KEY, name TEXT, at INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0)').run().catch(e => { portalReady = null; throw e; });
+  return portalReady;
+}
+/* 포탈 학생 파일: salt(16) + iv(12) + 암호문(AES-256-GCM, 추가 데이터 = sid). k는 그 파일을 여는 32바이트 키(base64) */
+async function portalOpen(env, body) {
+  const sid = String(body.sid || ''), k = String(body.k || '');
+  if (!/^[0-9a-f]{20}$/.test(sid) || k.length < 40 || k.length > 64) throw new HttpError(400, 'bad_portal', '요청 형식이 올바르지 않습니다.');
+  let kb;
+  try { kb = Uint8Array.from(atob(k), c => c.charCodeAt(0)); } catch (e) { throw new HttpError(400, 'bad_portal', '요청 형식이 올바르지 않습니다.'); }
+  if (kb.length !== 32) throw new HttpError(400, 'bad_portal', '요청 형식이 올바르지 않습니다.');
+  /* 학생 파일이 방금 바뀌었으면 저장해 둔 사본이 몇 분 늦을 수 있습니다. 처음 받은 파일이 열리지 않으면 저장해 둔 사본을 피해 한 번 더 받아 봅니다. */
+  for (let i = 0; i < 2; i++) {
+    let r;
+    try { r = await fetch((env.PORTAL_DATA || PORTAL_DATA) + sid + '.bin' + (i ? '?t=' + now() : ''), { cf: i ? { cacheTtl: 0 } : { cacheTtl: 60, cacheEverything: true } }); }
+    catch (e) { throw new HttpError(502, 'portal_fetch', '학습 포탈 파일을 불러오지 못했습니다.'); }
+    if (r.status === 404) throw new HttpError(403, 'portal_auth', '학습 포탈 로그인을 확인하지 못했습니다.');
+    if (!r.ok) throw new HttpError(502, 'portal_fetch', '학습 포탈 파일을 불러오지 못했습니다.');
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (b.length < 29) continue;
+    try {
+      const key = await crypto.subtle.importKey('raw', kb, { name: 'AES-GCM' }, false, ['decrypt']);
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28), additionalData: enc.encode(sid) }, key, b.slice(28));
+      const d = JSON.parse(new TextDecoder().decode(pt)) || {};
+      return { sid, name: String(d.name || ''), admin: d.role === 'admin', level: String(d.level || ''), gr: Array.isArray(d.grammatik) };
+    } catch (e) { /* 열리지 않으면 다음 차례에 새로 받아 다시 확인합니다 */ }
+  }
+  throw new HttpError(403, 'portal_auth', '학습 포탈 로그인을 확인하지 못했습니다.');
+}
+
+/* ---------------- 포탈 로그인으로 말하기 계정 맞추기 ----------------
+   로그인 요청의 아이디·비밀번호가 맞지 않을 때만 부릅니다. 함께 온 포탈 로그인 확인값(sid, k)으로 포탈 학생 파일이 열리면,
+   그 파일에 적힌 이름과 같은 아이디의 말하기 계정을 만들거나(없을 때) 비밀번호를 방금 보낸 것으로 바꿉니다(다를 때).
+   - 보낸 아이디가 그 학생 파일의 이름과 같아야 합니다(띄어쓰기와 대소문자는 가리지 않음). 그래서 다른 학생의 계정은 바뀌지 않습니다.
+     포탈 아이디가 이름과 다른 학생(이름이 같은 학생이 둘일 때 등)은 대상이 아니므로 계정을 직접 등록해야 합니다.
+   - 관리자 계정과 포탈 관리자 파일은 대상이 아닙니다.
+   - 새 계정: 아이디는 이름(소문자), 레벨은 포탈 레벨에서 정하고(portalLevels), Teil당 연습 횟수는 NEW_MAX입니다.
+     이미 있는 계정은 비밀번호만 바꾸고 레벨·횟수·연습 기록은 그대로 둡니다.
+   돌려주는 값: 계정 행. 맞출 수 없으면 null(보통의 로그인 실패로 처리합니다).
+   포탈 파일을 받아 오지 못한 경우(502)는 그대로 알려, 학생 화면이 잠시 뒤 다시 시도하게 합니다. */
+const NEW_MAX = 2;
+const squash = s => s.replace(/\s+/g, '');
+/* 포탈 레벨 → 말하기 연습 레벨 키. GRAMMATIK(또는 GRAMMATIK 탭이 있는 학생) → A1, A2·B1·B2·C1과 ZERTIFIKAT A2·B1·B2 → 같은 레벨(C1은 2026-12-07 추가). 그 밖(ZERTIFIKAT C1 HS, SNU 등)은 열지 않습니다.
+   telc-B1, Goethe-B2처럼 따로 열어 주는 시험 키는 자동으로 넣지 않습니다. */
+function portalLevels(p) {
+  const lv = String(p.level || '').toUpperCase().trim(), out = [];
+  if (lv === 'GRAMMATIK' || p.gr) out.push('A1');
+  const m = /(A2|B1|B2|C1)$/.exec(lv);
+  if (m) out.push(m[1]);
+  return out;
+}
+async function portalAccount(env, body, id, pw) {
+  let p;
+  try { p = await portalOpen(env, body); }
+  catch (e) { if (e instanceof HttpError && e.status === 502) throw e; return null; }
+  const key = idKey(p.name);
+  if (p.admin || !key || key.length > 40 || squash(key) !== squash(id)) return null;
+  /* 이 학생의 계정: 이름과 같은 아이디. 없으면 띄어쓰기만 다른 아이디(하나뿐일 때) */
+  let acc = await env.DB.prepare(ACC_COLS + 'id = ?1').bind(key).first();
+  if (!acc) {
+    const rs = (await env.DB.prepare(ACC_COLS + "REPLACE(id, ' ', '') = ?1 LIMIT 2").bind(squash(key)).all()).results || [];
+    if (rs.length > 1) return null;
+    acc = rs[0] || null;
+  }
+  if (acc && acc.admin) return null;
+  if (acc && same(await hashPw(acc.salt, pw), acc.hash)) return acc;
+  const salt = randHex(16), hash = await hashPw(salt, pw);
+  if (acc) await env.DB.prepare('UPDATE accounts SET salt = ?2, hash = ?3 WHERE id = ?1').bind(acc.id, salt, hash).run();
+  else await env.DB.prepare('INSERT INTO accounts(id, name, salt, hash, levels, max, admin) SELECT ?1, ?2, ?3, ?4, ?5, ?6, 0 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE id = ?1)')
+    .bind(key, norm(p.name).slice(0, 40), salt, hash, JSON.stringify(portalLevels(p)), NEW_MAX).run();
+  acc = await env.DB.prepare(ACC_COLS + 'id = ?1').bind(acc ? acc.id : key).first();
+  return acc && !acc.admin && same(await hashPw(acc.salt, pw), acc.hash) ? acc : null;
+}
+async function hPortalSeen(env, req, body) {
+  const p = await portalOpen(env, body);
+  if (p.admin) return { ok: true };
+  await portalTable(env);
+  await env.DB.prepare('INSERT INTO portal_seen(sid, name, at, n) VALUES(?1, ?2, ?3, 1) ON CONFLICT(sid) DO UPDATE SET name = ?2, at = ?3, n = n + 1')
+    .bind(p.sid, p.name.slice(0, 40), now()).run();
+  return { ok: true };
+}
+async function hPortalStatus(env, req, body) {
+  const p = await portalOpen(env, body);
+  if (!p.admin) throw new HttpError(403, 'no_access', '관리자만 볼 수 있습니다.');
+  await portalTable(env);
+  const seen = {};
+  for (const r of (await env.DB.prepare('SELECT sid, at, n FROM portal_seen').all()).results || []) seen[r.sid] = { at: r.at, n: r.n };
+  const sp = {};
+  const accs = (await env.DB.prepare('SELECT id, name FROM accounts').all()).results || [];
+  for (const a of accs) sp[a.id] = { name: a.name, n: 0, last: null, exam: null, teil: null };
+  for (const r of (await env.DB.prepare('SELECT id, COUNT(*) AS c FROM attempts GROUP BY id').all()).results || []) if (sp[r.id]) sp[r.id].n = r.c;
+  const last = (await env.DB.prepare('SELECT a.id, a.exam, a.teil, a.at FROM attempts a JOIN (SELECT id, MAX(at) AS m FROM attempts GROUP BY id) b ON a.id = b.id AND a.at = b.m').all()).results || [];
+  for (const r of last) if (sp[r.id]) { sp[r.id].last = r.at; sp[r.id].exam = r.exam; sp[r.id].teil = r.teil; }
+  return { now: now(), seen, sp };
+}
+
+const ROUTES = { '/login': hLogin, '/start': hStart, '/sign': hSign, '/refund': hRefund, '/report': hReport, '/admin/usage': hAdminUsage, '/admin/reset': hAdminReset, '/portal/seen': hPortalSeen, '/portal/status': hPortalStatus };
+const BODY_MAX = { '/report': 420 * 1000 };
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req, env) });
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) return json(req, env, 200, { ok: true, service: 'soda-sprechen' });
+    const h = ROUTES[url.pathname];
+    if (!h || req.method !== 'POST') return json(req, env, 404, { error: 'not_found', message: '없는 주소입니다.' });
+    try {
+      const text = await req.text();
+      if (text.length > (BODY_MAX[url.pathname] || 4000)) throw new HttpError(413, 'too_large', '요청이 너무 큽니다.');
+      let body; try { body = JSON.parse(text || '{}'); } catch (e) { throw new HttpError(400, 'bad_json', '요청 형식이 올바르지 않습니다.'); }
+      if (!body || typeof body !== 'object') throw new HttpError(400, 'bad_json', '요청 형식이 올바르지 않습니다.');
+      return json(req, env, 200, await h(env, req, body));
+    } catch (e) {
+      if (e instanceof HttpError) return json(req, env, e.status, { error: e.code, message: e.message, ...e.extra });
+      console.log('error', e && e.stack || e);
+      return json(req, env, 500, { error: 'server', message: '서버에 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주십시오.' });
+    }
+  }
+};
