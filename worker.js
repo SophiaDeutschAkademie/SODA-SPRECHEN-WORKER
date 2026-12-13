@@ -467,6 +467,31 @@ export default {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req, env) });
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) return json(req, env, 200, { ok: true, service: 'soda-sprechen' });
+    /* 임시 점검(2026-12-14, 김지수 학생 연결 실패 원인 확인): 음성 서버 사용량과 최근 대화의 종료 사유만 봅니다(대화 내용은 보지 않음). 확인 뒤 바로 지웁니다. */
+    if (req.method === 'GET' && url.pathname === '/diag/278332a9254d37f8ea5f396baa2ffd19') {
+      const H = { headers: { 'xi-api-key': env.ELEVENLABS_API_KEY || '' } }, B = 'https://api.elevenlabs.io';
+      const get = async (p) => { try { const r = await fetch(B + p, H); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { } return { status: r.status, j, t: j ? undefined : t.slice(0, 300) }; } catch (e) { return { err: String(e) }; } };
+      const sub = await get('/v1/user/subscription');
+      const S = sub.j || {};
+      const out = { sub: { status: sub.status, tier: S.tier, state: S.status, used: S.character_count, limit: S.character_limit, reset: S.next_character_count_reset_unix, extend: S.can_extend_character_limit, overage: S.allowed_to_extend_character_limit, raw: sub.j ? undefined : (sub.t || sub.err) } };
+      const lim = await get('/v1/convai/settings');
+      out.convaiSettings = lim.status === 200 ? lim.j : { status: lim.status, t: lim.t };
+      const agents = { [env.AGENT_PARTNER]: 'partner', [env.AGENT_EXAMINER]: 'examiner', [env.AGENT_EVALUATOR]: 'evaluator' };
+      const list = await get('/v1/convai/conversations?page_size=40');
+      const cs = (list.j && list.j.conversations) || [];
+      out.list = { status: list.status, t: list.t, n: cs.length };
+      out.conv = [];
+      for (const c of cs) {
+        const row = { role: agents[c.agent_id] || c.agent_id, start: c.start_time_unix_secs, dur: c.call_duration_secs, msgs: c.message_count, st: c.status, ok: c.call_successful };
+        if (c.start_time_unix_secs >= 1797187800 && out.conv.filter(x => x.detail).length < 14) {
+          const d = await get('/v1/convai/conversations/' + encodeURIComponent(c.conversation_id));
+          const m = (d.j && d.j.metadata) || {};
+          row.detail = { status: d.status, term: m.termination_reason, error: m.error, cost: m.cost, charging: m.charging, feedback: undefined };
+        }
+        out.conv.push(row);
+      }
+      return json(req, env, 200, out);
+    }
     const h = ROUTES[url.pathname];
     if (!h || req.method !== 'POST') return json(req, env, 404, { error: 'not_found', message: '없는 주소입니다.' });
     try {
