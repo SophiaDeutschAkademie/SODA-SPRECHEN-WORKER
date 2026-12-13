@@ -13,3 +13,4 @@
 ## 배포 기록
 
 - 2026-12-13: Cloudflare Workers Builds 연결(sprechen ← 이 저장소 main). main에 올린 커밋은 자동으로 배포됩니다.
+- 2026-12-13 09:5x: 연결 저장 확인 뒤 첫 빌드용 커밋
