@@ -12,4 +12,4 @@
 
 ## 배포 기록
 
-- 2026-12-13: Cloudflare Workers Builds 연결(sprechen ← 이 저장소 main). 이 커밋부터 자동 배포합니다.
+- 2026-12-13: Cloudflare Workers Builds 연결(sprechen ← 이 저장소 main). main에 올린 커밋은 자동으로 배포됩니다.
