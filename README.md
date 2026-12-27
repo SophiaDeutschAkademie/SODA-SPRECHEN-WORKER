@@ -8,7 +8,7 @@
 
 ## 새 시험·연습을 추가할 때
 
-말하기 페이지(SODA-Lehrwerk `sprechen/index.html`)에 시험을 더하면, `worker.js`의 `EXAM_MAP`(`/*EXAM_MAP*/{…}/*END*/`)에도 같은 id를 `{"access": 레벨 키, "teile": Teil 수}`로 더해야 학생이 시작할 수 있습니다.
+말하기 페이지(SODA-Lehrwerk `sprechen/index.html`)에 시험을 더하면, `worker.js`의 `EXAM_MAP`(`/*EXAM_MAP*/{…}/*END*/`)에도 같은 id를 `{"access": 레벨 키, "teile": Teil 수}`로 더해야 학생이 시작할 수 있습니다. `access`를 배열로 적으면 그 가운데 하나만 있어도 열립니다(DTZ는 `["A2","B1"]`). 서버를 먼저 올리고 말하기 페이지를 나중에 올립니다.
 
 ## 배포 기록
 
