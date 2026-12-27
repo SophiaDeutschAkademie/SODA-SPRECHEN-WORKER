@@ -12,7 +12,8 @@
      포탈에서 학생을 추가하거나 비밀번호를 새로 만들어도 말하기 계정을 따로 등록하지 않아도 됩니다. 자세한 규칙은 아래 portalAccount에 있습니다.
    - 여는 규칙(2026-12-27, EXAM_MAP의 access):
      · 모의고사(Goethe-A2, telc-B1 …): 학습 포탈의 레벨·반이 ZERTIFIKAT(자격증 대비반)인 학생에게만 엽니다. 포탈 로그인 확인값이 함께 온 로그인 때마다
-       포탈의 레벨과 시험 종류로 키를 새로 정해 zert 표에 둡니다(portalSync, zertKeys). 대비반이 아니게 되면 그 표에서 빠집니다. 손으로 연 키(accounts.levels)는 그대로 둡니다.
+       포탈의 레벨과 시험 종류로 키를 새로 정해 zert 표에 둡니다(portalSync, zertKeys). 대비반이 아니게 되면 그 표에서 빠집니다. 손으로 더한 키(accounts.levels)는
+       대비반 학생에게 반의 시험 말고 다른 모의고사를 더 열 때만 듣습니다(keysOf).
      · 챕터 연습(access가 Kapitel, ueb-a2 · b1 · b2 · c1): 그 챕터를 비밀번호로 연 학생에게만 엽니다. 챕터 화면이 넘긴 열쇠로 챕터 본문이 실제로 풀리는지 확인하고
        kapitel 표에 남깁니다(kapitelAuf). 열쇠는 확인에만 쓰고 저장하지 않습니다. 한 번 연 챕터는 다른 기기에서도 열려 있습니다.
      · 문법 과제(A1, ueb-a1): 예전처럼 A1 키가 있는 계정(포탈의 GRAMMATIK).
@@ -132,11 +133,14 @@ async function checkOpen(env, acc, exam) {
   if ((await keysOf(env, acc)).includes(key)) return;
   throw new HttpError(403, 'no_access', key === 'A1' ? '이 연습은 열려 있지 않습니다.' : '모의고사 말하기는 자격증 대비반 수강생만 할 수 있습니다. 대비반 수강생이면 학습 포탈에서 로그아웃한 뒤 다시 로그인해 주십시오.');
 }
-/* 모의고사와 A1을 여는 키: 손으로 연 키(accounts.levels)와 자격증 대비반의 키(zert) */
+/* 모의고사와 A1을 여는 키: 자격증 대비반의 키(zert)와 손으로 더한 키(accounts.levels). 손으로 더한 모의고사 키도 대비반 학생에게만 듣습니다.
+   대비반인지는 학습 포탈 관리자 화면의 레벨·반이 정합니다: 대비반이면 zert.keys가 비어 있지 않습니다. */
+const MOCK = /^(Goethe|telc)-|^DTZ$/;
 async function keysOf(env, acc) {
   const r = await env.DB.prepare('SELECT keys FROM zert WHERE id = ?1').bind(acc.id).first();
   let z = []; try { z = r ? JSON.parse(r.keys) : []; } catch (e) { }
-  return acc.levels.concat(z.filter(k => !acc.levels.includes(k)));
+  const own = acc.levels.filter(k => z.length || !MOCK.test(k));
+  return own.concat(z.filter(k => !own.includes(k)));
 }
 async function kapitelOf(env, id) {
   return ((await env.DB.prepare('SELECT exam FROM kapitel WHERE id = ?1 ORDER BY exam').bind(id).all()).results || []).map(r => r.exam);

@@ -22,7 +22,7 @@
 
 - **자격증 대비반.** 포탈 로그인 확인값(sid, k)이 함께 온 `/login`마다 학생 파일을 열어 레벨과 시험 종류를 보고, 열 키를 `zert(id, lv, keys, at)` 표에 새로 적습니다(`portalSync`, `zertKeys`). telc이면 그 레벨의 telc, GZ이면 Goethe, 고르지 않았으면 둘 다이고, A2 · B1에는 DTZ를 더합니다. C1 HS는 `telc-C1-HS`입니다. 대비반이 아니게 된 학생은 다음 포탈 로그인 때 비워집니다.
 - **챕터.** 챕터 화면이 넘긴 열쇠가 `/login`의 `kap: { e, k }`로 오면, 그 열쇠로 챕터 본문(`SODA-B2/05 text.bin`)이 실제로 풀리는지 확인하고 `kapitel(id, exam, at)` 표에 한 줄을 적습니다(`kapitelAuf`). 답의 `kap`은 `ok` · `no`(맞지 않음) · `net`(챕터 파일을 받지 못함)입니다. 열쇠는 저장하지도 기록하지도 않습니다. 이 규칙을 넣을 때, 그 전에 말하기를 한 챕터는 `attempts`에서 옮겨 적어 그대로 열어 두었습니다.
-- **손으로 여는 방법(D1 `sprechen`).** 대비반이 아닌 학생에게 모의고사 하나를 열 때는 그 계정의 `accounts.levels`에 키를 더하고(예: `telc-B1`), 챕터를 열 때는 `INSERT OR IGNORE INTO kapitel(id, exam, at) VALUES('학생', 'ueb-b2-05', unixepoch()*1000)`을 실행합니다. 손으로 연 키는 포탈 레벨이 바뀌어도 그대로 남습니다.
+- **손으로 더 여는 방법(D1 `sprechen`).** 대비반 학생에게 반의 시험 말고 다른 모의고사를 더 열 때는 그 계정의 `accounts.levels`에 키를 더합니다(예: ZERTIFIKAT C1 HS 학생에게 `telc-B1`). 이 키는 대비반 학생에게만 듣습니다. 대비반이 아닌 학생에게 모의고사를 열려면 학습 포탈 관리자 화면에서 레벨·반을 ZERTIFIKAT으로 바꿉니다. 챕터를 열 때는 `INSERT OR IGNORE INTO kapitel(id, exam, at) VALUES('학생', 'ueb-b2-05', unixepoch()*1000)`을 실행합니다.
 
 ## 배포 기록
 
