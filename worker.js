@@ -10,11 +10,18 @@
    - 포탈 로그인으로 계정 맞추기(2026-11-12): /login 요청에 포탈 로그인 확인값(sid, k)이 함께 왔는데 아이디·비밀번호가 맞지 않으면,
      그 포탈 학생 파일이 실제로 열리는지 확인한 뒤 그 학생의 말하기 계정을 만들거나(없을 때) 비밀번호를 방금 보낸 것으로 바꿉니다(다를 때).
      포탈에서 학생을 추가하거나 비밀번호를 새로 만들어도 말하기 계정을 따로 등록하지 않아도 됩니다. 자세한 규칙은 아래 portalAccount에 있습니다.
-   - 포탈 레벨 반영(2026-12-07): 포탈 로그인 확인값이 함께 온 로그인에서 포탈 레벨에 맞는 레벨 키를 계정에 더합니다(portalLevelSync). 더하기만 하고 빼지는 않습니다.
+   - 여는 규칙(2026-12-27, EXAM_MAP의 access):
+     · 모의고사(Goethe-A2, telc-B1 …): 학습 포탈의 레벨·반이 ZERTIFIKAT(자격증 대비반)인 학생에게만 엽니다. 포탈 로그인 확인값이 함께 온 로그인 때마다
+       포탈의 레벨과 시험 종류로 키를 새로 정해 zert 표에 둡니다(portalSync, zertKeys). 대비반이 아니게 되면 그 표에서 빠집니다. 손으로 연 키(accounts.levels)는 그대로 둡니다.
+     · 챕터 연습(access가 Kapitel, ueb-a2 · b1 · b2 · c1): 그 챕터를 비밀번호로 연 학생에게만 엽니다. 챕터 화면이 넘긴 열쇠로 챕터 본문이 실제로 풀리는지 확인하고
+       kapitel 표에 남깁니다(kapitelAuf). 열쇠는 확인에만 쓰고 저장하지 않습니다. 한 번 연 챕터는 다른 기기에서도 열려 있습니다.
+     · 문법 과제(A1, ueb-a1): 예전처럼 A1 키가 있는 계정(포탈의 GRAMMATIK).
+     · 관리자 계정은 모두 열려 있습니다. accounts.levels에 남은 A2 · B1 · B2 · C1 키는 이제 아무것도 열지 않습니다.
+     평가 요청과 결과 메일은 연습 기록이 있으면 받습니다(여는 규칙이 바뀌어도 이미 한 연습은 평가받을 수 있음).
    - 실패한 연결의 횟수 돌려주기(2026-12-14): 음성 서버와 대화가 시작되기 전에 실패한 시도(noconn)는 REFUND_CAP과 따로 셉니다.
      결과 없이 끝난 평가 연결은 평가 요청 횟수를 돌려줍니다. 실패 사유는 fail_log 표에 남습니다(아래 hRefund). */
 
-const EXAM_MAP = /*EXAM_MAP*/{"goethe-a2":{"access":"A2","teile":3},"goethe-a2-2":{"access":"A2","teile":3},"goethe-a2-3":{"access":"A2","teile":3},"goethe-a2-4":{"access":"A2","teile":3},"goethe-a2-5":{"access":"A2","teile":3},"goethe-a2-6":{"access":"A2","teile":3},"goethe-a2-7":{"access":"A2","teile":3},"goethe-a2-8":{"access":"A2","teile":3},"goethe-a2-9":{"access":"A2","teile":3},"goethe-a2-10":{"access":"A2","teile":3},"telc-a2":{"access":"A2","teile":3},"telc-a2-2":{"access":"A2","teile":3},"telc-a2-3":{"access":"A2","teile":3},"telc-a2-4":{"access":"A2","teile":3},"telc-a2-5":{"access":"A2","teile":3},"dtz":{"access":["A2","B1"],"teile":3},"dtz-2":{"access":["A2","B1"],"teile":3},"dtz-3":{"access":["A2","B1"],"teile":3},"dtz-4":{"access":["A2","B1"],"teile":3},"dtz-5":{"access":["A2","B1"],"teile":3},"goethe-b1":{"access":"B1","teile":3},"goethe-b1-2":{"access":"B1","teile":3},"goethe-b1-3":{"access":"B1","teile":3},"goethe-b1-4":{"access":"B1","teile":3},"goethe-b1-5":{"access":"B1","teile":3},"goethe-b1-6":{"access":"B1","teile":3},"goethe-b1-7":{"access":"B1","teile":3},"goethe-b1-8":{"access":"B1","teile":3},"goethe-b1-9":{"access":"B1","teile":3},"goethe-b1-10":{"access":"B1","teile":3},"goethe-b1-11":{"access":"B1","teile":3},"goethe-b1-12":{"access":"B1","teile":3},"goethe-b1-13":{"access":"B1","teile":3},"goethe-b1-14":{"access":"B1","teile":3},"goethe-b1-15":{"access":"B1","teile":3},"goethe-b1-16":{"access":"B1","teile":3},"goethe-b1-17":{"access":"B1","teile":3},"goethe-b1-18":{"access":"B1","teile":3},"goethe-b1-19":{"access":"B1","teile":3},"goethe-b1-20":{"access":"B1","teile":3},"telc-b1":{"access":"telc-B1","teile":3},"telc-b1-2":{"access":"telc-B1","teile":3},"telc-b1-3":{"access":"telc-B1","teile":3},"telc-b1-4":{"access":"telc-B1","teile":3},"telc-b1-5":{"access":"telc-B1","teile":3},"telc-b1-6":{"access":"telc-B1","teile":3},"telc-b1-7":{"access":"telc-B1","teile":3},"telc-b1-8":{"access":"telc-B1","teile":3},"telc-b1-9":{"access":"telc-B1","teile":3},"telc-b1-10":{"access":"telc-B1","teile":3},"goethe-b2":{"access":"Goethe-B2","teile":2},"goethe-b2-2":{"access":"Goethe-B2","teile":2},"goethe-b2-3":{"access":"Goethe-B2","teile":2},"goethe-b2-4":{"access":"Goethe-B2","teile":2},"goethe-b2-5":{"access":"Goethe-B2","teile":2},"goethe-b2-6":{"access":"Goethe-B2","teile":2},"goethe-b2-7":{"access":"Goethe-B2","teile":2},"goethe-b2-8":{"access":"Goethe-B2","teile":2},"goethe-b2-9":{"access":"Goethe-B2","teile":2},"goethe-b2-10":{"access":"Goethe-B2","teile":2},"goethe-b2-11":{"access":"Goethe-B2","teile":2},"goethe-b2-12":{"access":"Goethe-B2","teile":2},"telc-b2":{"access":"B2","teile":3},"telc-b2-2":{"access":"B2","teile":3},"telc-b2-3":{"access":"B2","teile":3},"telc-b2-4":{"access":"B2","teile":3},"telc-b2-5":{"access":"B2","teile":3},"telc-b2-6":{"access":"B2","teile":3},"telc-b2-7":{"access":"B2","teile":3},"telc-b2-8":{"access":"B2","teile":3},"telc-b2-9":{"access":"B2","teile":3},"telc-b2-10":{"access":"B2","teile":3},"telc-b2-11":{"access":"B2","teile":3},"telc-b2-12":{"access":"B2","teile":3},"telc-c1-hs":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-2":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-3":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-4":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-5":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-6":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-7":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-8":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-9":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-10":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-11":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-12":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-13":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-14":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-15":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-16":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-17":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-18":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-19":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-20":{"access":"telc-C1-HS","teile":2},"ueb-a1-01":{"access":"A1","teile":1},"ueb-a1-02":{"access":"A1","teile":1},"ueb-a1-03":{"access":"A1","teile":1},"ueb-a1-04":{"access":"A1","teile":1},"ueb-a1-05":{"access":"A1","teile":1},"ueb-a1-06":{"access":"A1","teile":1},"ueb-a1-07":{"access":"A1","teile":1},"ueb-a1-08":{"access":"A1","teile":1},"ueb-a1-09":{"access":"A1","teile":1},"ueb-a1-10":{"access":"A1","teile":1},"ueb-a1-11":{"access":"A1","teile":1},"ueb-a1-12":{"access":"A1","teile":1},"ueb-a1-13":{"access":"A1","teile":1},"ueb-a1-14":{"access":"A1","teile":1},"ueb-a1-15":{"access":"A1","teile":1},"ueb-a1-16":{"access":"A1","teile":1},"ueb-a2-01":{"access":"A2","teile":1},"ueb-a2-02":{"access":"A2","teile":1},"ueb-a2-03":{"access":"A2","teile":1},"ueb-a2-04":{"access":"A2","teile":1},"ueb-a2-05":{"access":"A2","teile":1},"ueb-a2-06":{"access":"A2","teile":1},"ueb-a2-07":{"access":"A2","teile":1},"ueb-a2-08":{"access":"A2","teile":1},"ueb-a2-09":{"access":"A2","teile":1},"ueb-a2-10":{"access":"A2","teile":1},"ueb-a2-11":{"access":"A2","teile":1},"ueb-a2-12":{"access":"A2","teile":1},"ueb-a2-13":{"access":"A2","teile":1},"ueb-a2-14":{"access":"A2","teile":1},"ueb-a2-15":{"access":"A2","teile":1},"ueb-a2-16":{"access":"A2","teile":1},"ueb-a2-17":{"access":"A2","teile":1},"ueb-a2-18":{"access":"A2","teile":1},"ueb-b1-01":{"access":"B1","teile":1},"ueb-b1-02":{"access":"B1","teile":1},"ueb-b1-03":{"access":"B1","teile":1},"ueb-b1-04":{"access":"B1","teile":1},"ueb-b1-05":{"access":"B1","teile":1},"ueb-b1-06":{"access":"B1","teile":1},"ueb-b1-07":{"access":"B1","teile":1},"ueb-b1-08":{"access":"B1","teile":1},"ueb-b1-09":{"access":"B1","teile":1},"ueb-b1-10":{"access":"B1","teile":1},"ueb-b1-11":{"access":"B1","teile":1},"ueb-b1-12":{"access":"B1","teile":1},"ueb-b1-13":{"access":"B1","teile":1},"ueb-b1-14":{"access":"B1","teile":1},"ueb-b1-15":{"access":"B1","teile":1},"ueb-b1-16":{"access":"B1","teile":1},"ueb-b1-17":{"access":"B1","teile":1},"ueb-b1-18":{"access":"B1","teile":1},"ueb-b1-19":{"access":"B1","teile":1},"ueb-b1-20":{"access":"B1","teile":1},"ueb-b1-21":{"access":"B1","teile":1},"ueb-b1-22":{"access":"B1","teile":1},"ueb-b1-23":{"access":"B1","teile":1},"ueb-b1-24":{"access":"B1","teile":1},"ueb-b2-01":{"access":"B2","teile":1},"ueb-b2-02":{"access":"B2","teile":1},"ueb-b2-03":{"access":"B2","teile":1},"ueb-b2-04":{"access":"B2","teile":1},"ueb-b2-05":{"access":"B2","teile":1},"ueb-b2-06":{"access":"B2","teile":1},"ueb-b2-07":{"access":"B2","teile":1},"ueb-b2-08":{"access":"B2","teile":1},"ueb-b2-09":{"access":"B2","teile":1},"ueb-b2-10":{"access":"B2","teile":1},"ueb-b2-11":{"access":"B2","teile":1},"ueb-b2-12":{"access":"B2","teile":1},"ueb-b2-13":{"access":"B2","teile":1},"ueb-b2-14":{"access":"B2","teile":1},"ueb-b2-15":{"access":"B2","teile":1},"ueb-b2-16":{"access":"B2","teile":1},"ueb-b2-17":{"access":"B2","teile":1},"ueb-b2-18":{"access":"B2","teile":1},"ueb-b2-19":{"access":"B2","teile":1},"ueb-b2-20":{"access":"B2","teile":1},"ueb-b2-21":{"access":"B2","teile":1},"ueb-c1-01":{"access":"C1","teile":1},"ueb-c1-02":{"access":"C1","teile":1}}/*END*/;
+const EXAM_MAP = /*EXAM_MAP*/{"goethe-a2":{"access":"Goethe-A2","teile":3},"goethe-a2-2":{"access":"Goethe-A2","teile":3},"goethe-a2-3":{"access":"Goethe-A2","teile":3},"goethe-a2-4":{"access":"Goethe-A2","teile":3},"goethe-a2-5":{"access":"Goethe-A2","teile":3},"goethe-a2-6":{"access":"Goethe-A2","teile":3},"goethe-a2-7":{"access":"Goethe-A2","teile":3},"goethe-a2-8":{"access":"Goethe-A2","teile":3},"goethe-a2-9":{"access":"Goethe-A2","teile":3},"goethe-a2-10":{"access":"Goethe-A2","teile":3},"telc-a2":{"access":"telc-A2","teile":3},"telc-a2-2":{"access":"telc-A2","teile":3},"telc-a2-3":{"access":"telc-A2","teile":3},"telc-a2-4":{"access":"telc-A2","teile":3},"telc-a2-5":{"access":"telc-A2","teile":3},"dtz":{"access":"DTZ","teile":3},"dtz-2":{"access":"DTZ","teile":3},"dtz-3":{"access":"DTZ","teile":3},"dtz-4":{"access":"DTZ","teile":3},"dtz-5":{"access":"DTZ","teile":3},"goethe-b1":{"access":"Goethe-B1","teile":3},"goethe-b1-2":{"access":"Goethe-B1","teile":3},"goethe-b1-3":{"access":"Goethe-B1","teile":3},"goethe-b1-4":{"access":"Goethe-B1","teile":3},"goethe-b1-5":{"access":"Goethe-B1","teile":3},"goethe-b1-6":{"access":"Goethe-B1","teile":3},"goethe-b1-7":{"access":"Goethe-B1","teile":3},"goethe-b1-8":{"access":"Goethe-B1","teile":3},"goethe-b1-9":{"access":"Goethe-B1","teile":3},"goethe-b1-10":{"access":"Goethe-B1","teile":3},"goethe-b1-11":{"access":"Goethe-B1","teile":3},"goethe-b1-12":{"access":"Goethe-B1","teile":3},"goethe-b1-13":{"access":"Goethe-B1","teile":3},"goethe-b1-14":{"access":"Goethe-B1","teile":3},"goethe-b1-15":{"access":"Goethe-B1","teile":3},"goethe-b1-16":{"access":"Goethe-B1","teile":3},"goethe-b1-17":{"access":"Goethe-B1","teile":3},"goethe-b1-18":{"access":"Goethe-B1","teile":3},"goethe-b1-19":{"access":"Goethe-B1","teile":3},"goethe-b1-20":{"access":"Goethe-B1","teile":3},"telc-b1":{"access":"telc-B1","teile":3},"telc-b1-2":{"access":"telc-B1","teile":3},"telc-b1-3":{"access":"telc-B1","teile":3},"telc-b1-4":{"access":"telc-B1","teile":3},"telc-b1-5":{"access":"telc-B1","teile":3},"telc-b1-6":{"access":"telc-B1","teile":3},"telc-b1-7":{"access":"telc-B1","teile":3},"telc-b1-8":{"access":"telc-B1","teile":3},"telc-b1-9":{"access":"telc-B1","teile":3},"telc-b1-10":{"access":"telc-B1","teile":3},"goethe-b2":{"access":"Goethe-B2","teile":2},"goethe-b2-2":{"access":"Goethe-B2","teile":2},"goethe-b2-3":{"access":"Goethe-B2","teile":2},"goethe-b2-4":{"access":"Goethe-B2","teile":2},"goethe-b2-5":{"access":"Goethe-B2","teile":2},"goethe-b2-6":{"access":"Goethe-B2","teile":2},"goethe-b2-7":{"access":"Goethe-B2","teile":2},"goethe-b2-8":{"access":"Goethe-B2","teile":2},"goethe-b2-9":{"access":"Goethe-B2","teile":2},"goethe-b2-10":{"access":"Goethe-B2","teile":2},"goethe-b2-11":{"access":"Goethe-B2","teile":2},"goethe-b2-12":{"access":"Goethe-B2","teile":2},"telc-b2":{"access":"telc-B2","teile":3},"telc-b2-2":{"access":"telc-B2","teile":3},"telc-b2-3":{"access":"telc-B2","teile":3},"telc-b2-4":{"access":"telc-B2","teile":3},"telc-b2-5":{"access":"telc-B2","teile":3},"telc-b2-6":{"access":"telc-B2","teile":3},"telc-b2-7":{"access":"telc-B2","teile":3},"telc-b2-8":{"access":"telc-B2","teile":3},"telc-b2-9":{"access":"telc-B2","teile":3},"telc-b2-10":{"access":"telc-B2","teile":3},"telc-b2-11":{"access":"telc-B2","teile":3},"telc-b2-12":{"access":"telc-B2","teile":3},"telc-c1-hs":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-2":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-3":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-4":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-5":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-6":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-7":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-8":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-9":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-10":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-11":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-12":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-13":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-14":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-15":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-16":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-17":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-18":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-19":{"access":"telc-C1-HS","teile":2},"telc-c1-hs-20":{"access":"telc-C1-HS","teile":2},"ueb-a1-01":{"access":"A1","teile":1},"ueb-a1-02":{"access":"A1","teile":1},"ueb-a1-03":{"access":"A1","teile":1},"ueb-a1-04":{"access":"A1","teile":1},"ueb-a1-05":{"access":"A1","teile":1},"ueb-a1-06":{"access":"A1","teile":1},"ueb-a1-07":{"access":"A1","teile":1},"ueb-a1-08":{"access":"A1","teile":1},"ueb-a1-09":{"access":"A1","teile":1},"ueb-a1-10":{"access":"A1","teile":1},"ueb-a1-11":{"access":"A1","teile":1},"ueb-a1-12":{"access":"A1","teile":1},"ueb-a1-13":{"access":"A1","teile":1},"ueb-a1-14":{"access":"A1","teile":1},"ueb-a1-15":{"access":"A1","teile":1},"ueb-a1-16":{"access":"A1","teile":1},"ueb-a2-01":{"access":"Kapitel","teile":1},"ueb-a2-02":{"access":"Kapitel","teile":1},"ueb-a2-03":{"access":"Kapitel","teile":1},"ueb-a2-04":{"access":"Kapitel","teile":1},"ueb-a2-05":{"access":"Kapitel","teile":1},"ueb-a2-06":{"access":"Kapitel","teile":1},"ueb-a2-07":{"access":"Kapitel","teile":1},"ueb-a2-08":{"access":"Kapitel","teile":1},"ueb-a2-09":{"access":"Kapitel","teile":1},"ueb-a2-10":{"access":"Kapitel","teile":1},"ueb-a2-11":{"access":"Kapitel","teile":1},"ueb-a2-12":{"access":"Kapitel","teile":1},"ueb-a2-13":{"access":"Kapitel","teile":1},"ueb-a2-14":{"access":"Kapitel","teile":1},"ueb-a2-15":{"access":"Kapitel","teile":1},"ueb-a2-16":{"access":"Kapitel","teile":1},"ueb-a2-17":{"access":"Kapitel","teile":1},"ueb-a2-18":{"access":"Kapitel","teile":1},"ueb-b1-01":{"access":"Kapitel","teile":1},"ueb-b1-02":{"access":"Kapitel","teile":1},"ueb-b1-03":{"access":"Kapitel","teile":1},"ueb-b1-04":{"access":"Kapitel","teile":1},"ueb-b1-05":{"access":"Kapitel","teile":1},"ueb-b1-06":{"access":"Kapitel","teile":1},"ueb-b1-07":{"access":"Kapitel","teile":1},"ueb-b1-08":{"access":"Kapitel","teile":1},"ueb-b1-09":{"access":"Kapitel","teile":1},"ueb-b1-10":{"access":"Kapitel","teile":1},"ueb-b1-11":{"access":"Kapitel","teile":1},"ueb-b1-12":{"access":"Kapitel","teile":1},"ueb-b1-13":{"access":"Kapitel","teile":1},"ueb-b1-14":{"access":"Kapitel","teile":1},"ueb-b1-15":{"access":"Kapitel","teile":1},"ueb-b1-16":{"access":"Kapitel","teile":1},"ueb-b1-17":{"access":"Kapitel","teile":1},"ueb-b1-18":{"access":"Kapitel","teile":1},"ueb-b1-19":{"access":"Kapitel","teile":1},"ueb-b1-20":{"access":"Kapitel","teile":1},"ueb-b1-21":{"access":"Kapitel","teile":1},"ueb-b1-22":{"access":"Kapitel","teile":1},"ueb-b1-23":{"access":"Kapitel","teile":1},"ueb-b1-24":{"access":"Kapitel","teile":1},"ueb-b2-01":{"access":"Kapitel","teile":1},"ueb-b2-02":{"access":"Kapitel","teile":1},"ueb-b2-03":{"access":"Kapitel","teile":1},"ueb-b2-04":{"access":"Kapitel","teile":1},"ueb-b2-05":{"access":"Kapitel","teile":1},"ueb-b2-06":{"access":"Kapitel","teile":1},"ueb-b2-07":{"access":"Kapitel","teile":1},"ueb-b2-08":{"access":"Kapitel","teile":1},"ueb-b2-09":{"access":"Kapitel","teile":1},"ueb-b2-10":{"access":"Kapitel","teile":1},"ueb-b2-11":{"access":"Kapitel","teile":1},"ueb-b2-12":{"access":"Kapitel","teile":1},"ueb-b2-13":{"access":"Kapitel","teile":1},"ueb-b2-14":{"access":"Kapitel","teile":1},"ueb-b2-15":{"access":"Kapitel","teile":1},"ueb-b2-16":{"access":"Kapitel","teile":1},"ueb-b2-17":{"access":"Kapitel","teile":1},"ueb-b2-18":{"access":"Kapitel","teile":1},"ueb-b2-19":{"access":"Kapitel","teile":1},"ueb-b2-20":{"access":"Kapitel","teile":1},"ueb-b2-21":{"access":"Kapitel","teile":1},"ueb-c1-01":{"access":"Kapitel","teile":1},"ueb-c1-02":{"access":"Kapitel","teile":1}}/*END*/;
 
 const TICKET_TTL_MS = 60 * 60 * 1000;   // 시작 허가 코드 유효 시간
 const TICKET_EXAMINER = 6;              // 한 시도에서 시험관 연결을 받을 수 있는 횟수
@@ -106,14 +113,60 @@ async function authenticate(env, req, body, portal) {
   return { id: acc.id, name: acc.name, levels: JSON.parse(acc.levels), max: acc.max, admin: !!acc.admin };
 }
 
-function checkExam(acc, exam, teil) {
+/* 시험 id와 Teil 번호가 맞는지 */
+function checkExam(exam, teil) {
   const ex = EXAM_MAP[exam];
   if (!ex) throw new HttpError(400, 'bad_exam', '알 수 없는 시험입니다.');
   const t = Number(teil);
   if (!Number.isInteger(t) || t < 1 || t > ex.teile) throw new HttpError(400, 'bad_teil', '알 수 없는 Teil입니다.');
-  /* access가 배열이면 그 가운데 하나만 있어도 열립니다(DTZ: A2 또는 B1). 말하기 페이지의 opens와 같은 규칙입니다. */
-  if (![].concat(ex.access).some(k => acc.levels.includes(k))) throw new HttpError(403, 'no_access', '이 시험은 열려 있지 않습니다.');
   return t;
+}
+/* 이 계정에 열려 있는지(2026-12-27). 말하기 페이지의 opens와 같은 규칙입니다. */
+async function checkOpen(env, acc, exam) {
+  const key = EXAM_MAP[exam].access;
+  if (acc.admin) return;
+  if (key === 'Kapitel') {
+    if (await env.DB.prepare('SELECT 1 AS x FROM kapitel WHERE id = ?1 AND exam = ?2').bind(acc.id, exam).first()) return;
+    throw new HttpError(403, 'kapitel', '이 말하기는 챕터를 비밀번호로 연 뒤에 할 수 있습니다. 챕터 화면을 새로고침해 다시 연 다음 「말하기 연습 열기」를 눌러 주십시오.');
+  }
+  if ((await keysOf(env, acc)).includes(key)) return;
+  throw new HttpError(403, 'no_access', key === 'A1' ? '이 연습은 열려 있지 않습니다.' : '모의고사 말하기는 자격증 대비반 수강생만 할 수 있습니다. 대비반 수강생이면 학습 포탈에서 로그아웃한 뒤 다시 로그인해 주십시오.');
+}
+/* 모의고사와 A1을 여는 키: 손으로 연 키(accounts.levels)와 자격증 대비반의 키(zert) */
+async function keysOf(env, acc) {
+  const r = await env.DB.prepare('SELECT keys FROM zert WHERE id = ?1').bind(acc.id).first();
+  let z = []; try { z = r ? JSON.parse(r.keys) : []; } catch (e) { }
+  return acc.levels.concat(z.filter(k => !acc.levels.includes(k)));
+}
+async function kapitelOf(env, id) {
+  return ((await env.DB.prepare('SELECT exam FROM kapitel WHERE id = ?1 ORDER BY exam').bind(id).all()).results || []).map(r => r.exam);
+}
+/* 챕터 화면(SODA A2 · B1 · B2 · C1)이 넘긴 열쇠로 그 챕터를 엽니다. 챕터 본문 파일: salt(16) + iv(12) + 암호문(AES-256-GCM, 추가 데이터 SODA-B2-05)
+   돌려주는 값: ok 열었음, no 열쇠가 맞지 않음, net 챕터 파일을 받지 못함(다시 시도하면 됨) */
+const KURS_SITE = 'https://sophiadeutschakademie.github.io/';
+async function kapitelAuf(env, acc, exam, k) {
+  const m = /^ueb-(a2|b1|b2|c1)-(\d\d)$/.exec(exam);
+  if (!m || !EXAM_MAP[exam] || k.length < 40 || k.length > 64) return 'no';
+  let kb; try { kb = Uint8Array.from(atob(k), c => c.charCodeAt(0)); } catch (e) { return 'no'; }
+  if (kb.length !== 32) return 'no';
+  const kurs = 'SODA-' + m[1].toUpperCase();
+  const key = await crypto.subtle.importKey('raw', kb, { name: 'AES-GCM' }, false, ['decrypt']);
+  /* 챕터 파일이 방금 바뀌었으면 저장해 둔 사본이 늦을 수 있어, 풀리지 않으면 한 번 더 새로 받아 봅니다 */
+  for (let i = 0; i < 2; i++) {
+    let b;
+    try {
+      const r = await fetch((env.KURS_SITE || KURS_SITE) + kurs + '/' + m[2] + '%20text.bin' + (i ? '?t=' + now() : ''), { cf: i ? { cacheTtl: 0 } : { cacheTtl: 300, cacheEverything: true } });
+      if (r.status === 404) return 'no';
+      if (!r.ok) return 'net';
+      b = new Uint8Array(await r.arrayBuffer());
+    } catch (e) { return 'net'; }
+    try {
+      await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28), additionalData: enc.encode(kurs + '-' + m[2]) }, key, b.slice(28));
+    } catch (e) { continue; }
+    await env.DB.prepare('INSERT OR IGNORE INTO kapitel(id, exam, at) VALUES(?1, ?2, ?3)').bind(acc.id, exam, now()).run();
+    return 'ok';
+  }
+  return 'no';
 }
 
 async function usageOf(env, id) {
@@ -126,27 +179,41 @@ async function usageOf(env, id) {
 /* ---------------- 처리 ---------------- */
 async function hLogin(env, req, body) {
   const acc = await authenticate(env, req, body, true);
-  if (body.sid && body.k && !acc.admin) acc.levels = await portalLevelSync(env, acc, body);
-  return { id: acc.name, levels: acc.levels, max: acc.max, admin: acc.admin, used: await usageOf(env, acc.id) };
+  if (body.sid && body.k && !acc.admin) await portalSync(env, acc, body);
+  const kap = body.kap && typeof body.kap === 'object' && !acc.admin ? await kapitelAuf(env, acc, String(body.kap.e || ''), String(body.kap.k || '')) : undefined;
+  return { id: acc.name, levels: await keysOf(env, acc), kapitel: await kapitelOf(env, acc.id), kap, max: acc.max, admin: acc.admin, used: await usageOf(env, acc.id) };
 }
-/* 포탈 레벨 반영(2026-12-07): 포탈 로그인 확인값(sid, k)이 함께 온 로그인에서, 그 포탈 학생 파일에 적힌 이름이 이 계정과 같으면
-   포탈 레벨에서 정한 레벨 키(portalLevels)를 계정에 더합니다. 더하기만 하고 빼지는 않습니다(따로 열어 준 telc-B1 등은 그대로 둡니다).
-   예: 포탈에서 레벨이 C1인 학생은 다음 로그인 때 C1 챕터 말하기 연습이 열립니다. 포탈 파일을 열지 못하면 레벨을 바꾸지 않고 로그인을 계속합니다. */
-async function portalLevelSync(env, acc, body) {
+/* 포탈 반영(2026-12-27): 포탈 로그인 확인값(sid, k)이 함께 온 로그인에서, 그 포탈 학생 파일에 적힌 이름이 이 계정과 같으면 자격증 대비반의 모의고사 키를 새로 정합니다.
+   문법 과정(GRAMMATIK)이면 A1 키를 계정에 더합니다(더하기만 함). 포탈 파일을 열지 못하면 바꾸지 않고 로그인을 계속합니다(선생님이 학생 파일을 새로 저장한 뒤에는
+   학생이 포탈에 다시 로그인해야 열립니다). */
+async function portalSync(env, acc, body) {
   try {
     const p = await portalOpen(env, body);
-    if (p.admin || squash(idKey(p.name)) !== squash(acc.id)) return acc.levels;
+    if (p.admin || squash(idKey(p.name)) !== squash(acc.id)) return;
+    await env.DB.prepare('INSERT INTO zert(id, lv, keys, at) VALUES(?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET lv = ?2, keys = ?3, at = ?4')
+      .bind(acc.id, clean([p.level, p.exam].filter(Boolean).join(' · '), 60), JSON.stringify(zertKeys(p)), now()).run();
     const add = portalLevels(p).filter(l => !acc.levels.includes(l));
-    if (!add.length) return acc.levels;
-    const levels = acc.levels.concat(add);
-    await env.DB.prepare('UPDATE accounts SET levels = ?2 WHERE id = ?1').bind(acc.id, JSON.stringify(levels)).run();
-    return levels;
-  } catch (e) { return acc.levels; }
+    if (!add.length) return;
+    acc.levels = acc.levels.concat(add);
+    await env.DB.prepare('UPDATE accounts SET levels = ?2 WHERE id = ?1').bind(acc.id, JSON.stringify(acc.levels)).run();
+  } catch (e) { if (!(e instanceof HttpError)) console.log('portalSync', e && e.message); }
+}
+/* 자격증 대비반(포탈의 레벨·반이 ZERTIFIKAT …)에 여는 모의고사. 시험 종류(telc, GZ)를 골랐으면 그 시험만, 고르지 않았으면 두 시험을 모두 엽니다. DTZ는 A2 · B1 대비반에 엽니다. */
+function zertKeys(p) {
+  const m = /^ZERTIFIKAT\s+(A2|B1|B2|C1 HS)$/.exec(String(p.level || '').toUpperCase().trim());
+  if (!m) return [];
+  if (m[1] === 'C1 HS') return ['telc-C1-HS'];
+  const x = String(p.exam || '').toLowerCase(), out = [];
+  if (x !== 'gz') out.push('telc-' + m[1]);
+  if (x !== 'telc') out.push('Goethe-' + m[1]);
+  if (m[1] !== 'B2') out.push('DTZ');
+  return out;
 }
 
 async function hStart(env, req, body) {
   const acc = await authenticate(env, req, body);
-  const exam = String(body.exam || ''), teil = checkExam(acc, exam, body.teil);
+  const exam = String(body.exam || ''), teil = checkExam(exam, body.teil);
+  await checkOpen(env, acc, exam);
   let reserved = false;
   for (let i = 0; i < 4 && !reserved; i++) {
     try {
@@ -196,7 +263,7 @@ async function hSign(env, req, body) {
     }
   }
   if (role === 'evaluator') {
-    const exam = String(body.exam || ''), teil = checkExam(acc, exam, body.teil);
+    const exam = String(body.exam || ''), teil = checkExam(exam, body.teil);
     const has = await env.DB.prepare('SELECT 1 AS x FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3 LIMIT 1').bind(acc.id, exam, teil).first();
     if (!has) throw new HttpError(403, 'no_attempt', '연습 기록이 없는 Teil은 평가할 수 없습니다.');
     const cap = Math.max(4, acc.max * 2);
@@ -229,7 +296,7 @@ async function hRefund(env, req, body) {
   const acc = await authenticate(env, req, body);
   const kind = String(body.kind || '');
   if (kind === 'eval') {
-    const exam = String(body.exam || ''), teil = checkExam(acc, exam, body.teil);
+    const exam = String(body.exam || ''), teil = checkExam(exam, body.teil);
     await logFail(env, acc, exam, teil, 'eval', body.why);
     const r = await env.DB.prepare('UPDATE evals SET n = n - 1, at = 0 WHERE id = ?1 AND exam = ?2 AND teil = ?3 AND n > 0 AND at > ?4')
       .bind(acc.id, exam, teil, now() - EVAL_BACK_MS).run();
@@ -263,6 +330,8 @@ async function hAdminUsage(env, req, body) {
   for (const a of accs) byId[a.id] = { name: a.name, levels: JSON.parse(a.levels), max: a.max, admin: !!a.admin, usage: {}, evals: {} };
   for (const r of rs) if (byId[r.id]) byId[r.id].usage[r.exam + '|' + r.teil] = { n: r.c, last: r.last };
   for (const r of ev) if (byId[r.id]) byId[r.id].evals[r.exam + '|' + r.teil] = r.n;
+  for (const r of (await env.DB.prepare('SELECT id, exam FROM kapitel ORDER BY exam').all()).results || []) if (byId[r.id]) (byId[r.id].kapitel = byId[r.id].kapitel || []).push(r.exam);
+  for (const r of (await env.DB.prepare('SELECT id, lv, keys, at FROM zert').all()).results || []) if (byId[r.id]) byId[r.id].zert = { lv: r.lv, keys: JSON.parse(r.keys), at: r.at };
   let fails = [];
   try { fails = (await env.DB.prepare('SELECT id, at, exam, teil, kind, why FROM fail_log ORDER BY at DESC LIMIT 40').all()).results || []; } catch (e) { }
   return { accounts: accs.map(a => byId[a.id]), fails };
@@ -369,7 +438,7 @@ function mailBodies(acc, p) {
 
 async function hReport(env, req, body) {
   const acc = await authenticate(env, req, body);
-  const exam = String(body.exam || ''), teil = checkExam(acc, exam, body.teil);
+  const exam = String(body.exam || ''), teil = checkExam(exam, body.teil);
   const kind = body.kind === 'eval' ? 'eval' : 'attempt';
   const has = await env.DB.prepare('SELECT 1 AS x FROM attempts WHERE id = ?1 AND exam = ?2 AND teil = ?3 LIMIT 1').bind(acc.id, exam, teil).first();
   if (!has) throw new HttpError(403, 'no_attempt', '연습 기록이 없는 Teil의 결과는 보낼 수 없습니다.');
@@ -421,7 +490,7 @@ async function portalOpen(env, body) {
       const key = await crypto.subtle.importKey('raw', kb, { name: 'AES-GCM' }, false, ['decrypt']);
       const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28), additionalData: enc.encode(sid) }, key, b.slice(28));
       const d = JSON.parse(new TextDecoder().decode(pt)) || {};
-      return { sid, name: String(d.name || ''), admin: d.role === 'admin', level: String(d.level || ''), gr: Array.isArray(d.grammatik) };
+      return { sid, name: String(d.name || ''), admin: d.role === 'admin', level: String(d.level || ''), exam: String(d.exam || ''), gr: Array.isArray(d.grammatik) };
     } catch (e) { /* 열리지 않으면 다음 차례에 새로 받아 다시 확인합니다 */ }
   }
   throw new HttpError(403, 'portal_auth', '학습 포탈 로그인을 확인하지 못했습니다.');
@@ -439,14 +508,10 @@ async function portalOpen(env, body) {
    포탈 파일을 받아 오지 못한 경우(502)는 그대로 알려, 학생 화면이 잠시 뒤 다시 시도하게 합니다. */
 const NEW_MAX = 2;
 const squash = s => s.replace(/\s+/g, '');
-/* 포탈 레벨 → 말하기 연습 레벨 키. GRAMMATIK(또는 GRAMMATIK 탭이 있는 학생) → A1, A2·B1·B2·C1과 ZERTIFIKAT A2·B1·B2 → 같은 레벨(C1은 2026-12-07 추가). 그 밖(ZERTIFIKAT C1 HS, SNU 등)은 열지 않습니다.
-   telc-B1, Goethe-B2처럼 따로 열어 주는 시험 키는 자동으로 넣지 않습니다. */
+/* 포탈 레벨 → 계정에 넣는 키. GRAMMATIK(또는 GRAMMATIK 탭이 있는 학생) → A1. 그 밖의 레벨은 계정에 넣지 않습니다(2026-12-27):
+   챕터 연습은 비밀번호로 연 챕터에서(kapitel), 모의고사는 자격증 대비반에(zert) 엽니다. */
 function portalLevels(p) {
-  const lv = String(p.level || '').toUpperCase().trim(), out = [];
-  if (lv === 'GRAMMATIK' || p.gr) out.push('A1');
-  const m = /(A2|B1|B2|C1)$/.exec(lv);
-  if (m) out.push(m[1]);
-  return out;
+  return String(p.level || '').toUpperCase().trim() === 'GRAMMATIK' || p.gr ? ['A1'] : [];
 }
 async function portalAccount(env, body, id, pw) {
   let p;

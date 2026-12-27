@@ -8,9 +8,24 @@
 
 ## 새 시험·연습을 추가할 때
 
-말하기 페이지(SODA-Lehrwerk `sprechen/index.html`)에 시험을 더하면, `worker.js`의 `EXAM_MAP`(`/*EXAM_MAP*/{…}/*END*/`)에도 같은 id를 `{"access": 레벨 키, "teile": Teil 수}`로 더해야 학생이 시작할 수 있습니다. `access`를 배열로 적으면 그 가운데 하나만 있어도 열립니다(DTZ는 `["A2","B1"]`). 서버를 먼저 올리고 말하기 페이지를 나중에 올립니다.
+말하기 페이지(SODA-Lehrwerk `sprechen/index.html`)에 시험을 더하면, `worker.js`의 `EXAM_MAP`(`/*EXAM_MAP*/{…}/*END*/`)에도 같은 id를 `{"access": 여는 키, "teile": Teil 수}`로 더해야 학생이 시작할 수 있습니다. `access`는 말하기 페이지의 `keyOf`와 같게 적습니다. 서버를 먼저 올리고 말하기 페이지를 나중에 올립니다.
+
+## 누구에게 열리는가 (2026-12-27)
+
+| `access` | 연습 | 열리는 학생 |
+|---|---|---|
+| `Goethe-A2` · `Goethe-B1` · `Goethe-B2`, `telc-A2` · `telc-B1` · `telc-B2`, `telc-C1-HS`, `DTZ` | 모의고사 | 자격증 대비반: 학습 포탈의 레벨·반이 ZERTIFIKAT인 학생 |
+| `Kapitel` | 챕터 연습(`ueb-a2` · `b1` · `b2` · `c1`) | 그 챕터를 비밀번호로 연 학생 |
+| `A1` | 문법 과제(`ueb-a1`) | `accounts.levels`에 A1이 있는 학생(포탈의 GRAMMATIK) |
+
+관리자 계정에는 모두 열려 있습니다. `accounts.levels`에 남아 있는 A2 · B1 · B2 · C1은 이제 아무것도 열지 않습니다. 평가와 결과 메일은 연습 기록이 있으면 받습니다.
+
+- **자격증 대비반.** 포탈 로그인 확인값(sid, k)이 함께 온 `/login`마다 학생 파일을 열어 레벨과 시험 종류를 보고, 열 키를 `zert(id, lv, keys, at)` 표에 새로 적습니다(`portalSync`, `zertKeys`). telc이면 그 레벨의 telc, GZ이면 Goethe, 고르지 않았으면 둘 다이고, A2 · B1에는 DTZ를 더합니다. C1 HS는 `telc-C1-HS`입니다. 대비반이 아니게 된 학생은 다음 포탈 로그인 때 비워집니다.
+- **챕터.** 챕터 화면이 넘긴 열쇠가 `/login`의 `kap: { e, k }`로 오면, 그 열쇠로 챕터 본문(`SODA-B2/05 text.bin`)이 실제로 풀리는지 확인하고 `kapitel(id, exam, at)` 표에 한 줄을 적습니다(`kapitelAuf`). 답의 `kap`은 `ok` · `no`(맞지 않음) · `net`(챕터 파일을 받지 못함)입니다. 열쇠는 저장하지도 기록하지도 않습니다. 이 규칙을 넣을 때, 그 전에 말하기를 한 챕터는 `attempts`에서 옮겨 적어 그대로 열어 두었습니다.
+- **손으로 여는 방법(D1 `sprechen`).** 대비반이 아닌 학생에게 모의고사 하나를 열 때는 그 계정의 `accounts.levels`에 키를 더하고(예: `telc-B1`), 챕터를 열 때는 `INSERT OR IGNORE INTO kapitel(id, exam, at) VALUES('학생', 'ueb-b2-05', unixepoch()*1000)`을 실행합니다. 손으로 연 키는 포탈 레벨이 바뀌어도 그대로 남습니다.
 
 ## 배포 기록
 
 - 2026-12-13: Cloudflare Workers Builds 연결(sprechen ← 이 저장소 main). main에 올린 커밋은 자동으로 배포됩니다.
 - 2026-12-13 09:5x: 연결 저장 확인 뒤 첫 빌드용 커밋
+- 2026-12-27: 모의고사는 자격증 대비반에게만, 챕터 연습은 비밀번호로 연 챕터만 열리게 바꿈(표 `zert`, `kapitel` 추가)
