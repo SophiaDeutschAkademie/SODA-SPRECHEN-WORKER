@@ -7,6 +7,7 @@
    - 학습 포탈 연동(2026-11): /portal/seen 은 포탈 로그인 시각을 남기고, /portal/status 는 포탈 관리자에게 학생별 마지막 로그인과 마지막 말하기를 알려 줍니다.
      포탈은 서버가 없으므로, 보낸 키로 포탈의 학생 파일(GitHub Pages의 data/{sid}.bin)이 실제로 열리는지 확인해 로그인한 사람인지 판단합니다.
      키는 확인에만 쓰고 저장하지 않습니다. 기록 표(portal_seen)는 처음 쓸 때 자동으로 만듭니다. 선택 변수: PORTAL_DATA (기본값은 아래 주소)
+   - 관리자 접속 기록(2026-12-31): /portal/status 가 관리자 화면이 열린 시각 · 기기 · 지역을 admin_log 표에 남기고, 처음 보는 기기이면 선생님께 메일을 보냅니다(아래 adminSeen).
    - 포탈 로그인으로 계정 맞추기(2026-11-12): /login 요청에 포탈 로그인 확인값(sid, k)이 함께 왔는데 아이디·비밀번호가 맞지 않으면,
      그 포탈 학생 파일이 실제로 열리는지 확인한 뒤 그 학생의 말하기 계정을 만들거나(없을 때) 비밀번호를 방금 보낸 것으로 바꿉니다(다를 때).
      포탈에서 학생을 추가하거나 비밀번호를 새로 만들어도 말하기 계정을 따로 등록하지 않아도 됩니다. 자세한 규칙은 아래 portalAccount에 있습니다.
@@ -547,10 +548,115 @@ async function hPortalSeen(env, req, body) {
     .bind(p.sid, p.name.slice(0, 40), now()).run();
   return { ok: true };
 }
-async function hPortalStatus(env, req, body) {
+
+/* ---------------- 관리자 접속 기록 ----------------
+   학습 포탈 관리자 화면이 열릴 때마다(/portal/status) 시각 · 기기 · 지역을 admin_log 표에 남기고, 처음 보는 기기이면 선생님께 메일을 보냅니다.
+   - 기기는 관리자 화면(admin.js)이 그 브라우저에 만들어 둔 무작위 값(dev)으로 구별합니다. 표에는 그 값을 해시한 것만 둡니다.
+     dev 없이 온 접속(예전 화면, 저장을 막은 브라우저)은 기기 이름과 지역으로 구별합니다. 시크릿 창이나 인터넷 사용 기록을 지운 브라우저는 새 기기가 됩니다.
+   - 같은 기기가 같은 지역에서 ADMIN_GAP_MS 안에 다시 열면 새 줄을 만들지 않고 그 줄의 마지막 시각(last)과 횟수(n)를 고칩니다. neu가 1인 줄은 그 기기의 첫 접속입니다.
+   - 지역은 Cloudflare가 인터넷 회선으로 짐작한 곳이라 실제 위치와 다를 수 있습니다. IP 주소는 남기지 않습니다.
+   - ADMIN_KEEP_MS 동안 쓰지 않은 줄은 지웁니다. 그 뒤에 다시 쓰는 기기는 처음 보는 기기가 됩니다.
+   - 기록이나 메일이 실패해도 학생 현황은 그대로 보냅니다(이때 adm은 null). */
+const ADMIN_GAP_MS = 30 * 60 * 1000;
+const ADMIN_KEEP_MS = 180 * 24 * 3600 * 1000;
+const ADMIN_ROWS = 100;        // 관리자 화면에 돌려주는 줄 수
+const ADMIN_MAIL_DAILY = 10;   // 하루에 보내는 알림 메일 수
+/* 말하기 결과 메일 중계(MAIL_URL · MAIL_KEY)가 받지 않으면 쓰는 주소: SODA Modelltest 제출 받기 Apps Script의 lehrwerk 형식(학생 화면에도 있는 공개 주소) */
+const NOTICE_URL = 'https://script.google.com/macros/s/AKfycbxMAWjrhVgLqgKBYa3tZBIxbfnQ7Y1DYzmKO9fOonJbSdHE6_g1TDEXeykziZo1ujTt7g/exec';
+const CITY_KO = { seoul: '서울', busan: '부산', daegu: '대구', incheon: '인천', gwangju: '광주', daejeon: '대전', ulsan: '울산', sejong: '세종', suwon: '수원', seongnam: '성남', goyang: '고양', yongin: '용인', bucheon: '부천',
+  ansan: '안산', anyang: '안양', namyangju: '남양주', hwaseong: '화성', pyeongtaek: '평택', uijeongbu: '의정부', siheung: '시흥', paju: '파주', gimpo: '김포', gwangmyeong: '광명', gunpo: '군포', icheon: '이천', osan: '오산',
+  hanam: '하남', yangju: '양주', guri: '구리', anseong: '안성', pocheon: '포천', uiwang: '의왕', yeoju: '여주', gwacheon: '과천', dongducheon: '동두천', chuncheon: '춘천', wonju: '원주', gangneung: '강릉', cheongju: '청주',
+  chungju: '충주', cheonan: '천안', asan: '아산', jeonju: '전주', iksan: '익산', gunsan: '군산', mokpo: '목포', yeosu: '여수', suncheon: '순천', pohang: '포항', gyeongju: '경주', gumi: '구미', andong: '안동',
+  changwon: '창원', gimhae: '김해', jinju: '진주', yangsan: '양산', jeju: '제주', seogwipo: '서귀포' };
+
+let adminReady = null;
+function adminTable(env) {
+  if (!adminReady) adminReady = env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS admin_log (id INTEGER PRIMARY KEY, dev TEXT NOT NULL, at INTEGER NOT NULL, last INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 1, label TEXT NOT NULL, place TEXT NOT NULL, neu INTEGER NOT NULL DEFAULT 0)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS admin_log_dev ON admin_log(dev, last)')
+  ]).catch(e => { adminReady = null; throw e; });
+  return adminReady;
+}
+/* 「윈도우 PC · Edge」, 「안드로이드 휴대폰 SM-S928N · Edge」. 기종(model)과 손가락 터치 수(touch)는 관리자 화면이 함께 보냅니다 */
+function deviceLabel(req, body) {
+  const ua = req.headers.get('User-Agent') || '', plat = req.headers.get('Sec-CH-UA-Platform') || '';
+  const phone = req.headers.get('Sec-CH-UA-Mobile') === '?1' || /Mobile/.test(ua), model = clean(body.model, 40).trim();
+  const os = /iPhone|iPod/.test(ua) ? '아이폰'
+    : /iPad/.test(ua) || (/Macintosh/.test(ua) && Number(body.touch) > 1) ? '아이패드'
+    : /Android/.test(ua + plat) ? (phone ? '안드로이드 휴대폰' : '안드로이드 태블릿')
+    : /Windows/.test(ua) ? '윈도우 PC' : /CrOS/.test(ua) ? '크롬북' : /Macintosh/.test(ua) ? '맥' : /Linux/.test(ua) ? '리눅스 PC' : '알 수 없는 기기';
+  const br = /KAKAOTALK/i.test(ua) ? '카카오톡' : /Edg(A|iOS)?\//.test(ua) ? 'Edge' : /Whale\//.test(ua) ? '웨일' : /SamsungBrowser\//.test(ua) ? '삼성 인터넷' : /OPR\//.test(ua) ? 'Opera'
+    : /(Firefox|FxiOS)\//.test(ua) ? 'Firefox' : /(Chrome|CriOS)\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '알 수 없는 브라우저';
+  return os + (model ? ' ' + model : '') + ' · ' + br;
+}
+/* 「부천 · KT」, 「독일 Hannover · htp GmbH」 */
+function placeLabel(cf) {
+  const cc = String((cf && cf.country) || '').toUpperCase(), city = clean(cf && cf.city, 60).trim(), org = clean(cf && cf.asOrganization, 60).trim();
+  let land = '';
+  if (cc === 'T1') land = 'Tor 망';
+  else if (cc && cc !== 'XX' && (cc !== 'KR' || !city)) { try { land = new Intl.DisplayNames(['ko'], { type: 'region' }).of(cc) || cc; } catch (e) { land = cc; } }
+  const ort = cc === 'KR' ? CITY_KO[city.toLowerCase().replace(/[- ](si|gun|gu|city)$/, '')] || city : city;
+  const isp = /^(korea telecom|kt\b)/i.test(org) ? 'KT' : /sk broadband/i.test(org) ? 'SK브로드밴드' : /sk telecom/i.test(org) ? 'SK텔레콤' : /hellovision/i.test(org) ? 'LG헬로비전' : /^lg ?(powercomm|uplus|u\+|dacom|telecom)/i.test(org) ? 'LG유플러스' : org;
+  return [[land, ort].filter(Boolean).join(' '), isp].filter(Boolean).join(' · ') || '알 수 없는 지역';
+}
+async function adminSeen(env, req, body, ctx) {
+  await adminTable(env);
+  const t = now(), label = deviceLabel(req, body), place = placeLabel(req.cf), DB = env.DB;
+  const own = /^[0-9a-f]{32}$/.test(String(body.dev || ''));
+  const dev = hex(await crypto.subtle.digest('SHA-256', enc.encode(own ? 'soda-admin|' + body.dev : 'soda-admin-x|' + label + '|' + place))).slice(0, 32);
+  /* 한 묶음(트랜잭션)으로 실행해, 같은 기기의 요청 두 개가 함께 와도 한 번만 새 기기가 됩니다 */
+  const r = await DB.batch([
+    DB.prepare('DELETE FROM admin_log WHERE last < ?1').bind(t - ADMIN_KEEP_MS),
+    DB.prepare('UPDATE admin_log SET last = ?1, n = n + 1, label = ?2 WHERE id = (SELECT id FROM admin_log WHERE dev = ?3 AND place = ?4 AND last > ?5 ORDER BY last DESC LIMIT 1) RETURNING id').bind(t, label, dev, place, t - ADMIN_GAP_MS),
+    DB.prepare('INSERT INTO admin_log(dev, at, last, n, label, place, neu) SELECT ?1, ?2, ?2, 1, ?3, ?4, NOT EXISTS (SELECT 1 FROM admin_log WHERE dev = ?1) WHERE NOT EXISTS (SELECT 1 FROM admin_log WHERE dev = ?1 AND place = ?4 AND last > ?5) RETURNING id, neu').bind(dev, t, label, place, t - ADMIN_GAP_MS),
+    DB.prepare('SELECT id, dev, at, last, n, label, place, neu FROM admin_log ORDER BY last DESC, id DESC LIMIT ?1').bind(ADMIN_ROWS),
+    DB.prepare('SELECT dev, label, MIN(at) AS first, MAX(last) AS last FROM admin_log GROUP BY dev, label ORDER BY first')
+  ]);
+  const fresh = (r[2].results || [])[0], cur = fresh || (r[1].results || [])[0] || {};
+  if (fresh && fresh.neu) {
+    const job = adminMail(env, t, label, place).catch(e => console.log('admin mail', e && e.message || e));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+  }
+  /* 기기 이름: 가장 최근 이름을 쓰고, 이름이 같은 기기가 여러 대면 처음 연 순서대로 번호를 붙입니다 */
+  const devs = {}, num = {}, nm = {};
+  for (const x of r[4].results || []) { const d = devs[x.dev] || (devs[x.dev] = { last: 0 }); if (x.last > d.last) { d.last = x.last; d.label = x.label; } }
+  for (const k in devs) (num[devs[k].label] = num[devs[k].label] || []).push(k);
+  for (const l in num) num[l].forEach((k, i) => { nm[k] = num[l].length > 1 ? l.replace(' · ', ' #' + (i + 1) + ' · ') : l; });
+  return { id: cur.id || 0, devs: Object.keys(devs).length, rows: (r[3].results || []).map(x => ({ id: x.id, at: x.at, last: x.last, n: x.n, d: nm[x.dev] || x.label, p: x.place, neu: !!x.neu, me: x.dev === dev })) };
+}
+async function adminMail(env, t, label, place) {
+  const day = kst(t).slice(0, 10);
+  const q = await env.DB.prepare('INSERT INTO mails(id, day, n) VALUES(?1, ?2, 1) ON CONFLICT(id, day) DO UPDATE SET n = n + 1 WHERE n < ?3').bind('~admin', day, ADMIN_MAIL_DAILY).run();
+  if (!q.meta.changes) return false;
+  const rows = [['시각', kst(t) + ' (한국 시간)'], ['기기', label], ['지역', place]];
+  const p = [
+    '직접 여신 것이면 그대로 두시면 됩니다. 같은 기기는 다시 알리지 않습니다.',
+    '직접 여신 것이 아니면 다른 사람이 관리 비밀번호를 알고 있는 것입니다. 관리 비밀번호를 바꿔야 합니다.',
+    '지역은 인터넷 회선으로 짐작한 곳이라 실제 위치와 다를 수 있습니다. 시크릿 창을 쓰거나 인터넷 사용 기록을 지우면 쓰시던 기기도 처음 보는 기기로 나옵니다. 지금까지의 기록은 관리자 화면 맨 위의 「지난 접속」을 누르면 볼 수 있습니다.'
+  ];
+  const head = '학습 포탈 관리자 화면이 처음 보는 기기에서 열렸습니다.';
+  const text = head + '\n\n' + rows.map(x => x[0] + ': ' + x[1]).join('\n') + '\n\n' + p.join('\n\n');
+  const html = '<div style="font-family:sans-serif;font-size:15px;line-height:1.7;color:#262220;max-width:620px"><p style="font-size:17px;font-weight:700;margin:0 0 12px">' + hesc(head) + '</p><table style="border-collapse:collapse;margin:0 0 16px">'
+    + rows.map(x => '<tr><td style="padding:4px 18px 4px 0;color:#6b665f">' + hesc(x[0]) + '</td><td style="padding:4px 0;font-weight:600">' + hesc(x[1]) + '</td></tr>').join('') + '</table>'
+    + p.map((x, i) => '<p style="margin:0 0 10px' + (i === 2 ? ';color:#6b665f;font-size:13px' : '') + '">' + hesc(x) + '</p>').join('') + '</div>';
+  const post = async (url, o) => {
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(o), redirect: 'follow', signal: AbortSignal.timeout(20000) });
+      const j = await r.json().catch(() => null);
+      if (r.ok && j && j.ok === true) return true;
+      console.log('admin mail relay', r.status, j && (j.error || j.message));
+    } catch (e) { console.log('admin mail relay', e && e.message); }
+    return false;
+  };
+  if (env.MAIL_URL && env.MAIL_KEY && await post(env.MAIL_URL, { key: env.MAIL_KEY, subject: clean('[SODA 학습 포탈] 처음 보는 기기에서 관리자 화면이 열렸습니다 · ' + label + ' · ' + place, 200), text, html })) return true;
+  return post(NOTICE_URL, { v: 1, app: 'lehrwerk', appName: '학습 포탈 관리자', name: '처음 보는 기기에서 열림', finished: kst(t), body: text, count: '1' });
+}
+
+async function hPortalStatus(env, req, body, ctx) {
   const p = await portalOpen(env, body);
   if (!p.admin) throw new HttpError(403, 'no_access', '관리자만 볼 수 있습니다.');
   await portalTable(env);
+  const adm = await adminSeen(env, req, body, ctx).catch(e => { console.log('admin log', e && e.stack || e); return null; });
   const seen = {};
   for (const r of (await env.DB.prepare('SELECT sid, at, n FROM portal_seen').all()).results || []) seen[r.sid] = { at: r.at, n: r.n };
   const sp = {};
@@ -559,14 +665,14 @@ async function hPortalStatus(env, req, body) {
   for (const r of (await env.DB.prepare('SELECT id, COUNT(*) AS c FROM attempts GROUP BY id').all()).results || []) if (sp[r.id]) sp[r.id].n = r.c;
   const last = (await env.DB.prepare('SELECT a.id, a.exam, a.teil, a.at FROM attempts a JOIN (SELECT id, MAX(at) AS m FROM attempts GROUP BY id) b ON a.id = b.id AND a.at = b.m').all()).results || [];
   for (const r of last) if (sp[r.id]) { sp[r.id].last = r.at; sp[r.id].exam = r.exam; sp[r.id].teil = r.teil; }
-  return { now: now(), seen, sp };
+  return { now: now(), seen, sp, adm };
 }
 
 const ROUTES = { '/login': hLogin, '/start': hStart, '/sign': hSign, '/refund': hRefund, '/report': hReport, '/admin/usage': hAdminUsage, '/admin/reset': hAdminReset, '/portal/seen': hPortalSeen, '/portal/status': hPortalStatus };
 const BODY_MAX = { '/report': 420 * 1000 };
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req, env) });
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) return json(req, env, 200, { ok: true, service: 'soda-sprechen' });
@@ -577,7 +683,7 @@ export default {
       if (text.length > (BODY_MAX[url.pathname] || 4000)) throw new HttpError(413, 'too_large', '요청이 너무 큽니다.');
       let body; try { body = JSON.parse(text || '{}'); } catch (e) { throw new HttpError(400, 'bad_json', '요청 형식이 올바르지 않습니다.'); }
       if (!body || typeof body !== 'object') throw new HttpError(400, 'bad_json', '요청 형식이 올바르지 않습니다.');
-      return json(req, env, 200, await h(env, req, body));
+      return json(req, env, 200, await h(env, req, body, ctx));
     } catch (e) {
       if (e instanceof HttpError) return json(req, env, e.status, { error: e.code, message: e.message, ...e.extra });
       console.log('error', e && e.stack || e);
